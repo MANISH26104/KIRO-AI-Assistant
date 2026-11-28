@@ -1,0 +1,28 @@
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Virtual environment
+.venv/
+venv/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Testing and tools
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Logs and temporary files
+logs/*
+temp/
+tmp/
+
+# Local application data
+data/*
