@@ -1,3 +1,6 @@
+import urllib.error
+import urllib.request
+
 from kiro.core.config import AI_MODEL, AI_BASE_URL, AI_TIMEOUT
 
 
@@ -7,6 +10,38 @@ class AIService:
         self.model_name = AI_MODEL
         self.base_url = AI_BASE_URL
         self.timeout = AI_TIMEOUT
+
+    def check_connection(self):
+        url = f"{self.base_url.rstrip('/')}/api/tags"
+
+        try:
+            with urllib.request.urlopen(url, timeout=self.timeout) as response:
+                self.is_connected = response.status == 200
+
+        except (urllib.error.URLError, TimeoutError, OSError):
+            self.is_connected = False
+
+        return self.is_connected
+
+    def check_model(self):
+        url = f"{self.base_url.rstrip('/')}/api/tags"
+
+        try:
+            with urllib.request.urlopen(url, timeout=self.timeout) as response:
+                data = response.read().decode("utf-8")
+
+
+            models = json.loads(data).get("models", [])
+
+            return any(
+                model.get("name", "").split(":")[0] == self.model_name.split(":")[0]
+                and model.get("name", "").split(":")[-1] == self.model_name.split(":")[-1]
+                for model in models
+            )
+
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+            return False
+
 
     def get_status(self):
         return {
