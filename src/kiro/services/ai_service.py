@@ -43,11 +43,10 @@ class AIService:
         except (urllib.error.URLError, TimeoutError, OSError, ValueError):
             return False
 
-
-   
     def generate_response(self, prompt, conversation_history=None):
         url = f"{self.base_url.rstrip('/')}/api/chat"
 
+        # Copy previous messages before adding the current prompt.
         messages = list(conversation_history or [])
 
         messages.append({
@@ -82,7 +81,22 @@ class AIService:
         except (urllib.error.URLError, TimeoutError, OSError, ValueError):
             return None
 
+    def chat(self, prompt, conversation_manager):
+        # Retrieve previous conversation history.
+        history = conversation_manager.get_history()
 
+        # Generate a response using the previous messages.
+        response = self.generate_response(
+            prompt,
+            conversation_history=history
+        )
+
+        # Save the new conversation only after a successful response.
+        if response is not None:
+            conversation_manager.add_message("user", prompt)
+            conversation_manager.add_message("assistant", response)
+
+        return response
 
     def get_status(self):
         return {
