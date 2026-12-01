@@ -43,6 +43,44 @@ class AIService:
         except (urllib.error.URLError, TimeoutError, OSError, ValueError):
             return False
 
+
+    def generate_response(self, prompt):
+        url = f"{self.base_url.rstrip('/')}/api/chat"
+
+        payload = {
+            "model": self.model_name,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": prompt
+                }
+            ],
+            "stream": False
+        }
+
+        data = json.dumps(payload).encode("utf-8")
+
+        request = urllib.request.Request(
+            url,
+            data=data,
+            headers={"Content-Type": "application/json"},
+            method="POST"
+        )
+
+        try:
+            with urllib.request.urlopen(
+                request,
+                timeout=self.timeout
+            ) as response:
+                result = json.loads(response.read().decode("utf-8"))
+
+            return result.get("message", {}).get("content", "")
+
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+            return None
+
+
+
     def get_status(self):
         return {
             "connected": self.is_connected,
