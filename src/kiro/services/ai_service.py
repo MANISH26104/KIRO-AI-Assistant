@@ -44,17 +44,20 @@ class AIService:
             return False
 
 
-    def generate_response(self, prompt):
+   
+    def generate_response(self, prompt, conversation_history=None):
         url = f"{self.base_url.rstrip('/')}/api/chat"
+
+        messages = list(conversation_history or [])
+
+        messages.append({
+            "role": "user",
+            "content": prompt
+        })
 
         payload = {
             "model": self.model_name,
-            "messages": [
-                {
-                    "role": "user",
-                    "content": prompt
-                }
-            ],
+            "messages": messages,
             "stream": False
         }
 
