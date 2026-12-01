@@ -1,3 +1,5 @@
+
+import json
 import urllib.error
 import urllib.request
 
@@ -30,7 +32,6 @@ class AIService:
             with urllib.request.urlopen(url, timeout=self.timeout) as response:
                 data = response.read().decode("utf-8")
 
-
             models = json.loads(data).get("models", [])
 
             return any(
@@ -42,11 +43,11 @@ class AIService:
         except (urllib.error.URLError, TimeoutError, OSError, ValueError):
             return False
 
-
     def get_status(self):
         return {
             "connected": self.is_connected,
             "model": self.model_name,
+            "model_available": self.check_model(),
             "base_url": self.base_url,
             "timeout": self.timeout
         }
