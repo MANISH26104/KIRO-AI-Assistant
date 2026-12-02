@@ -1,11 +1,18 @@
 
 import json
+import time
 import urllib.error
 import urllib.request
 
 from kiro.core.logger import logger
-from kiro.core.config import AI_MODEL, AI_BASE_URL, AI_TIMEOUT
 
+from kiro.core.config import (
+    AI_MODEL,
+    AI_BASE_URL,
+    AI_TIMEOUT,
+    AI_MAX_RETRIES,
+    AI_RETRY_DELAY
+)
 
 class AIService:
     def __init__(self):
@@ -13,6 +20,10 @@ class AIService:
         self.model_name = AI_MODEL
         self.base_url = AI_BASE_URL
         self.timeout = AI_TIMEOUT
+
+        # Configure retry attempts and delay for failed AI requests.
+        self.max_retries = AI_MAX_RETRIES
+        self.retry_delay = AI_RETRY_DELAY
 
    
     def _get_models(self):
@@ -77,6 +88,7 @@ class AIService:
 
     
     
+    
     def generate_response(self, prompt, conversation_history=None):
         url = f"{self.base_url.rstrip('/')}/api/chat"
 
@@ -103,53 +115,84 @@ class AIService:
             method="POST"
         )
 
-        try:
-            with urllib.request.urlopen(
-                request,
-                timeout=self.timeout
-            ) as response:
-                # Reject unsuccessful HTTP responses.
-                if response.status != 200:
-                    self.is_connected = False
-                    logger.warning("AI request returned an unsuccessful status.")
+        # Retry failed requests using the configured retry settings.
+        for attempt in range(self.max_retries + 1):
+            try:
+                with urllib.request.urlopen(
+                    request,
+                    timeout=self.timeout
+                ) as response:
+                    if response.status != 200:
+                        self.is_connected = False
+                        logger.warning("AI request returned an unsuccessful status.")
+                        return None
+
+                    result = json.loads(response.read().decode("utf-8"))
+
+                # Validate the structure of the AI response.
+                if not isinstance(result, dict):
+                    logger.warning("AI returned an invalid response structure.")
                     return None
 
-                result = json.loads(response.read().decode("utf-8"))
+                message = result.get("message")
 
-            # Validate the structure of the AI response.
-            if not isinstance(result, dict):
-                logger.warning("AI returned an invalid response structure.")
+                if not isinstance(message, dict):
+                    logger.warning("AI response is missing the message object.")
+                    return None
+
+                content = message.get("content")
+
+                # Reject missing, invalid, or empty response content.
+                if not isinstance(content, str) or not content.strip():
+                    logger.warning("AI returned an empty or invalid response.")
+                    return None
+
+                self.is_connected = True
+                logger.info("AI response generated successfully.")
+                return content.strip()
+
+            except urllib.error.HTTPError as error:
+                # Retry temporary server errors and rate limits.
+                status_code = error.code
+                error.close()
+
+                self.is_connected = False
+
+                if status_code != 429 and not 500 <= status_code <= 599:
+                    logger.error("AI request failed with HTTP status %s.", status_code)
+                    return None
+
+                logger.warning(
+                    "AI request failed with HTTP status %s (attempt %s/%s).",
+                    status_code,
+                    attempt + 1,
+                    self.max_retries + 1
+                )
+
+            except (urllib.error.URLError, TimeoutError, OSError) as error:
+                # Handle temporary network and timeout failures.
+                self.is_connected = False
+
+                logger.warning(
+                    "AI connection failed (attempt %s/%s): %s",
+                    attempt + 1,
+                    self.max_retries + 1,
+                    error
+                )
+
+            except (ValueError, UnicodeError):
+                # Stop retrying when the server returns invalid JSON or text.
+                self.is_connected = False
+                logger.exception("AI returned an invalid response.")
                 return None
 
-            message = result.get("message")
+            # Wait before the next attempt, but not after the final failure.
+            if attempt < self.max_retries:
+                time.sleep(self.retry_delay)
 
-            if not isinstance(message, dict):
-                logger.warning("AI response is missing the message object.")
-                return None
+        logger.error("AI request failed after all retry attempts.")
+        return None
 
-            content = message.get("content")
-
-            # Reject missing, invalid, or empty response content.
-            if not isinstance(content, str) or not content.strip():
-                logger.warning("AI returned an empty or invalid response.")
-                return None
-
-            self.is_connected = True
-            logger.info("AI response generated successfully.")
-            return content.strip()
-
-        except urllib.error.HTTPError as error:
-            # Close the HTTP error response to release resources.
-            error.close()
-            self.is_connected = False
-            logger.error("AI request failed with HTTP status %s.", error.code)
-            return None
-
-        except (urllib.error.URLError, TimeoutError, OSError, ValueError):
-            # Handle connection, timeout, and JSON decoding failures.
-            self.is_connected = False
-            logger.exception("AI response generation failed.")
-            return None
 
 
 

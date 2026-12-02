@@ -11,3 +11,9 @@ AI_PROVIDER = "ollama"
 AI_MODEL = "qwen3.5:4b"
 AI_BASE_URL = "http://localhost:11434"
 AI_TIMEOUT = 60
+
+
+
+# AI Reliability Configuration
+AI_MAX_RETRIES = 2  # Retry failed requests up to 2 times.
+AI_RETRY_DELAY = 1  # Wait 1 second between retry attempts.
