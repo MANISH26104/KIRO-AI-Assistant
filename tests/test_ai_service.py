@@ -131,6 +131,69 @@ class TestAIServiceConnection(unittest.TestCase):
         self.assertFalse(self.service.is_connected)
 
 
+    @patch("kiro.services.ai_service.time.sleep")
+    @patch("kiro.services.ai_service.urllib.request.urlopen")
+    def test_connection_recovery_after_failure(self, mock_urlopen, mock_sleep):
+        # Simulate a temporary connection failure followed by success.
+        success_context = MagicMock()
+        success_context.__enter__.return_value.status = 200
+        success_context.__enter__.return_value.read.return_value = json.dumps({
+            "message": {"content": "KIRO recovered successfully."}
+        }).encode("utf-8")
+
+        mock_urlopen.side_effect = [
+            urllib.error.URLError("Temporary connection failure"),
+            success_context
+        ]
+
+        result = self.service.generate_response("Hello")
+
+        self.assertEqual(result, "KIRO recovered successfully.")
+        self.assertTrue(self.service.is_connected)
+        self.assertEqual(mock_urlopen.call_count, 2)
+        mock_sleep.assert_called_once_with(self.service.retry_delay)
+
+    @patch("kiro.services.ai_service.time.sleep")
+    @patch("kiro.services.ai_service.urllib.request.urlopen")
+    def test_timeout_recovery(self, mock_urlopen, mock_sleep):
+        # Simulate a timeout followed by a successful AI response.
+        success_context = MagicMock()
+        success_context.__enter__.return_value.status = 200
+        success_context.__enter__.return_value.read.return_value = json.dumps({
+            "message": {"content": "KIRO response after timeout."}
+        }).encode("utf-8")
+
+        mock_urlopen.side_effect = [
+            TimeoutError("Request timed out"),
+            success_context
+        ]
+
+        result = self.service.generate_response("Hello")
+
+        self.assertEqual(result, "KIRO response after timeout.")
+        self.assertTrue(self.service.is_connected)
+        self.assertEqual(mock_urlopen.call_count, 2)
+        mock_sleep.assert_called_once_with(self.service.retry_delay)
+
+    @patch("kiro.services.ai_service.time.sleep")
+    @patch("kiro.services.ai_service.urllib.request.urlopen")
+    def test_http_400_does_not_retry(self, mock_urlopen, mock_sleep):
+        # HTTP 400 is a client error, so another attempt is unnecessary.
+        mock_urlopen.side_effect = urllib.error.HTTPError(
+            "http://localhost:11434/api/chat",
+            400,
+            "Bad Request",
+            {},
+            None
+        )
+
+        result = self.service.generate_response("Hello")
+
+        self.assertIsNone(result)
+        self.assertFalse(self.service.is_connected)
+        mock_urlopen.assert_called_once()
+        mock_sleep.assert_not_called()
+
 
 
 if __name__ == "__main__":
