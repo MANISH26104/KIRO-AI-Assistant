@@ -1,5 +1,6 @@
 
 from kiro.core.engine import KiroEngine
+from kiro.core.logger import logger
 
 
 def main():
@@ -7,14 +8,15 @@ def main():
     print("KIRO AI Assistant")
     print("Initializing system...")
 
-    # Initialize and start the KIRO engine.
     kiro = KiroEngine()
-    kiro.start()
-
-    print("System initialized successfully.")
-    print("\nKIRO is ready. Type 'exit' to quit.\n")
 
     try:
+        # Start the KIRO engine.
+        kiro.start()
+
+        print("System initialized successfully.")
+        print("\nKIRO is ready. Type 'exit' to quit.\n")
+
         # Keep accepting messages until the user exits.
         while True:
             prompt = input("You: ").strip()
@@ -39,9 +41,15 @@ def main():
     except KeyboardInterrupt:
         print("\nKIRO: Shutting down...")
 
+    except Exception:
+        # Log unexpected errors without exposing technical details to the user.
+        logger.exception("An unexpected error occurred in KIRO.")
+        print("KIRO: An unexpected error occurred. Please check the logs.")
+
     finally:
-        # Always stop KIRO when the chat loop ends.
-        kiro.stop()
+        # Always attempt to stop KIRO safely.
+        if kiro.state.is_active:
+            kiro.stop()
 
 
 if __name__ == "__main__":
