@@ -13,35 +13,45 @@ class AIService:
         self.base_url = AI_BASE_URL
         self.timeout = AI_TIMEOUT
 
-    def check_connection(self):
+    def _get_models(self):
+        # Fetch available models and update the connection status.
         url = f"{self.base_url.rstrip('/')}/api/tags"
 
         try:
             with urllib.request.urlopen(url, timeout=self.timeout) as response:
-                self.is_connected = response.status == 200
+                if response.status != 200:
+                    self.is_connected = False
+                    return None
 
-        except (urllib.error.URLError, TimeoutError, OSError):
+                self.is_connected = True
+                data = response.read().decode("utf-8")
+
+            result = json.loads(data)
+            models = result.get("models", [])
+
+            return models if isinstance(models, list) else []
+
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError):
             self.is_connected = False
+            return None
 
+    def check_connection(self):
+        # Check whether the Ollama API is reachable.
+        self._get_models()
         return self.is_connected
 
     def check_model(self):
-        url = f"{self.base_url.rstrip('/')}/api/tags"
+        # Check whether the configured model is available.
+        models = self._get_models()
 
-        try:
-            with urllib.request.urlopen(url, timeout=self.timeout) as response:
-                data = response.read().decode("utf-8")
-
-            models = json.loads(data).get("models", [])
-
-            return any(
-                model.get("name", "").split(":")[0] == self.model_name.split(":")[0]
-                and model.get("name", "").split(":")[-1] == self.model_name.split(":")[-1]
-                for model in models
-            )
-
-        except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        if models is None:
             return False
+
+        return any(
+            model.get("name", "") == self.model_name
+            for model in models
+            if isinstance(model, dict)
+        )
 
     def generate_response(self, prompt, conversation_history=None):
         url = f"{self.base_url.rstrip('/')}/api/chat"
@@ -79,9 +89,9 @@ class AIService:
             return result.get("message", {}).get("content", "")
 
         except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+            self.is_connected = False
             return None
 
-   
     def chat(self, prompt, conversation_manager):
         # Reject invalid or empty prompts.
         if not isinstance(prompt, str) or not prompt.strip():
@@ -106,12 +116,23 @@ class AIService:
 
         return response
 
-
     def get_status(self):
+        # Fetch connection and model information in one request.
+        models = self._get_models()
+
+        model_available = False
+
+        if models is not None:
+            model_available = any(
+                model.get("name", "") == self.model_name
+                for model in models
+                if isinstance(model, dict)
+            )
+
         return {
             "connected": self.is_connected,
             "model": self.model_name,
-            "model_available": self.check_model(),
+            "model_available": model_available,
             "base_url": self.base_url,
             "timeout": self.timeout
         }
