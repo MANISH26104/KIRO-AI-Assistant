@@ -81,7 +81,15 @@ class AIService:
         except (urllib.error.URLError, TimeoutError, OSError, ValueError):
             return None
 
+   
     def chat(self, prompt, conversation_manager):
+        # Reject invalid or empty prompts.
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("Prompt must be a non-empty string.")
+
+        # Remove unnecessary spaces from the prompt.
+        prompt = prompt.strip()
+
         # Retrieve previous conversation history.
         history = conversation_manager.get_history()
 
@@ -91,12 +99,13 @@ class AIService:
             conversation_history=history
         )
 
-        # Save the new conversation only after a successful response.
-        if response is not None:
+        # Save messages only after receiving a valid response.
+        if isinstance(response, str) and response.strip():
             conversation_manager.add_message("user", prompt)
             conversation_manager.add_message("assistant", response)
 
         return response
+
 
     def get_status(self):
         return {
