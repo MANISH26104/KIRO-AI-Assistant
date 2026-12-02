@@ -75,6 +75,34 @@ class TestAIServiceConnection(unittest.TestCase):
         self.assertEqual(result, "Hello! I am KIRO.")
         self.assertTrue(self.service.is_connected)
 
+
+    @patch("kiro.services.ai_service.logger.info")
+    @patch("kiro.services.ai_service.time.perf_counter")
+    @patch("kiro.services.ai_service.urllib.request.urlopen")
+    def test_response_time_logging(self, mock_urlopen, mock_timer, mock_logger):
+        # Simulate a successful AI response.
+        response = MagicMock()
+        response.status = 200
+        response.read.return_value = json.dumps({
+            "message": {"content": "KIRO performance test."}
+        }).encode("utf-8")
+
+        mock_urlopen.return_value.__enter__.return_value = response
+
+        # Simulate a request that takes 1.5 seconds.
+        mock_timer.side_effect = [10.0, 11.5]
+
+        result = self.service.generate_response("Hello")
+
+        self.assertEqual(result, "KIRO performance test.")
+        mock_logger.assert_called_once_with(
+            "AI response generated successfully in %.2f seconds.",
+            1.5
+        )
+
+
+
+
     @patch("kiro.services.ai_service.urllib.request.urlopen")
     def test_invalid_response_structure(self, mock_urlopen):
         # Simulate an unexpected AI response structure.
