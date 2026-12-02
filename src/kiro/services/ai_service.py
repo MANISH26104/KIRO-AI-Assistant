@@ -53,6 +53,7 @@ class AIService:
             if isinstance(model, dict)
         )
 
+    
     def generate_response(self, prompt, conversation_history=None):
         url = f"{self.base_url.rstrip('/')}/api/chat"
 
@@ -84,13 +85,44 @@ class AIService:
                 request,
                 timeout=self.timeout
             ) as response:
+                # Reject unsuccessful HTTP responses.
+                if response.status != 200:
+                    self.is_connected = False
+                    return None
+
                 result = json.loads(response.read().decode("utf-8"))
 
-            return result.get("message", {}).get("content", "")
+            # Validate the structure of the AI response.
+            if not isinstance(result, dict):
+                return None
 
-        except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+            message = result.get("message")
+
+            if not isinstance(message, dict):
+                return None
+
+            content = message.get("content")
+
+            # Reject missing, invalid, or empty response content.
+            if not isinstance(content, str) or not content.strip():
+                return None
+
+            self.is_connected = True
+            return content.strip()
+
+    
+        except urllib.error.HTTPError as error:
+            # Close the HTTP error response to release resources.
+            error.close()
             self.is_connected = False
             return None
+
+
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+            # Handle connection, timeout, and JSON decoding failures.
+            self.is_connected = False
+            return None
+
 
     def chat(self, prompt, conversation_manager):
         # Reject invalid or empty prompts.

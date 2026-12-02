@@ -56,5 +56,82 @@ class TestAIServiceConnection(unittest.TestCase):
         self.assertFalse(status["model_available"])
 
 
+
+    @patch("kiro.services.ai_service.urllib.request.urlopen")
+    def test_valid_ai_response(self, mock_urlopen):
+        # Simulate a valid response from the AI model.
+        response = MagicMock()
+        response.status = 200
+        response.read.return_value = json.dumps({
+            "message": {
+                "content": "Hello! I am KIRO."
+            }
+        }).encode("utf-8")
+
+        mock_urlopen.return_value.__enter__.return_value = response
+
+        result = self.service.generate_response("Hello")
+
+        self.assertEqual(result, "Hello! I am KIRO.")
+        self.assertTrue(self.service.is_connected)
+
+    @patch("kiro.services.ai_service.urllib.request.urlopen")
+    def test_invalid_response_structure(self, mock_urlopen):
+        # Simulate an unexpected AI response structure.
+        response = MagicMock()
+        response.status = 200
+        response.read.return_value = b'{"unexpected": "data"}'
+
+        mock_urlopen.return_value.__enter__.return_value = response
+
+        result = self.service.generate_response("Hello")
+
+        self.assertIsNone(result)
+
+    @patch("kiro.services.ai_service.urllib.request.urlopen")
+    def test_empty_ai_response(self, mock_urlopen):
+        # Simulate an AI response containing empty text.
+        response = MagicMock()
+        response.status = 200
+        response.read.return_value = b'{"message": {"content": "   "}}'
+
+        mock_urlopen.return_value.__enter__.return_value = response
+
+        result = self.service.generate_response("Hello")
+
+        self.assertIsNone(result)
+
+    @patch("kiro.services.ai_service.urllib.request.urlopen")
+    def test_invalid_json_response(self, mock_urlopen):
+        # Simulate malformed JSON returned by the server.
+        response = MagicMock()
+        response.status = 200
+        response.read.return_value = b"Invalid JSON"
+
+        mock_urlopen.return_value.__enter__.return_value = response
+
+        result = self.service.generate_response("Hello")
+
+        self.assertIsNone(result)
+
+    @patch("kiro.services.ai_service.urllib.request.urlopen")
+    def test_http_error(self, mock_urlopen):
+        # Simulate an HTTP error returned by the Ollama server.
+        mock_urlopen.side_effect = urllib.error.HTTPError(
+            "http://localhost:11434/api/chat",
+            500,
+            "Internal Server Error",
+            {},
+            None
+        )
+
+        result = self.service.generate_response("Hello")
+
+        self.assertIsNone(result)
+        self.assertFalse(self.service.is_connected)
+
+
+
+
 if __name__ == "__main__":
     unittest.main()
