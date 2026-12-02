@@ -115,6 +115,10 @@ class AIService:
             method="POST"
         )
 
+
+        # Start measuring the total AI request processing time.
+        start_time = time.perf_counter()
+
         # Retry failed requests using the configured retry settings.
         for attempt in range(self.max_retries + 1):
             try:
@@ -147,9 +151,20 @@ class AIService:
                     logger.warning("AI returned an empty or invalid response.")
                     return None
 
+                
+               
                 self.is_connected = True
-                logger.info("AI response generated successfully.")
+
+                # Calculate total processing time, including any retries.
+                response_time = time.perf_counter() - start_time
+
+                logger.info(
+                    "AI response generated successfully in %.2f seconds.",
+                    response_time
+                )
+
                 return content.strip()
+
 
             except urllib.error.HTTPError as error:
                 # Retry temporary server errors and rate limits.
