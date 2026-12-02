@@ -3,6 +3,7 @@ import json
 import urllib.error
 import urllib.request
 
+from kiro.core.logger import logger
 from kiro.core.config import AI_MODEL, AI_BASE_URL, AI_TIMEOUT
 
 
@@ -13,6 +14,7 @@ class AIService:
         self.base_url = AI_BASE_URL
         self.timeout = AI_TIMEOUT
 
+   
     def _get_models(self):
         # Fetch available models and update the connection status.
         url = f"{self.base_url.rstrip('/')}/api/tags"
@@ -21,6 +23,7 @@ class AIService:
             with urllib.request.urlopen(url, timeout=self.timeout) as response:
                 if response.status != 200:
                     self.is_connected = False
+                    logger.warning("Ollama connection returned an unsuccessful status.")
                     return None
 
                 self.is_connected = True
@@ -29,30 +32,50 @@ class AIService:
             result = json.loads(data)
             models = result.get("models", [])
 
-            return models if isinstance(models, list) else []
+            if not isinstance(models, list):
+                logger.warning("Ollama returned an invalid model list.")
+                return []
+
+            # Record successful connection and model retrieval.
+            logger.info("Ollama connection established successfully.")
+            return models
 
         except (urllib.error.URLError, TimeoutError, OSError, ValueError):
             self.is_connected = False
+            logger.warning("Unable to connect to Ollama or retrieve model information.")
             return None
+
 
     def check_connection(self):
         # Check whether the Ollama API is reachable.
         self._get_models()
         return self.is_connected
 
+    
     def check_model(self):
         # Check whether the configured model is available.
         models = self._get_models()
 
         if models is None:
+            logger.warning("AI model availability check failed.")
             return False
 
-        return any(
+        model_available = any(
             model.get("name", "") == self.model_name
             for model in models
             if isinstance(model, dict)
         )
 
+        # Log whether the configured AI model was found.
+        if model_available:
+            logger.info("Configured AI model '%s' is available.", self.model_name)
+        else:
+            logger.warning("Configured AI model '%s' is unavailable.", self.model_name)
+
+        return model_available
+
+
+    
     
     def generate_response(self, prompt, conversation_history=None):
         url = f"{self.base_url.rstrip('/')}/api/chat"
@@ -88,40 +111,46 @@ class AIService:
                 # Reject unsuccessful HTTP responses.
                 if response.status != 200:
                     self.is_connected = False
+                    logger.warning("AI request returned an unsuccessful status.")
                     return None
 
                 result = json.loads(response.read().decode("utf-8"))
 
             # Validate the structure of the AI response.
             if not isinstance(result, dict):
+                logger.warning("AI returned an invalid response structure.")
                 return None
 
             message = result.get("message")
 
             if not isinstance(message, dict):
+                logger.warning("AI response is missing the message object.")
                 return None
 
             content = message.get("content")
 
             # Reject missing, invalid, or empty response content.
             if not isinstance(content, str) or not content.strip():
+                logger.warning("AI returned an empty or invalid response.")
                 return None
 
             self.is_connected = True
+            logger.info("AI response generated successfully.")
             return content.strip()
 
-    
         except urllib.error.HTTPError as error:
             # Close the HTTP error response to release resources.
             error.close()
             self.is_connected = False
+            logger.error("AI request failed with HTTP status %s.", error.code)
             return None
-
 
         except (urllib.error.URLError, TimeoutError, OSError, ValueError):
             # Handle connection, timeout, and JSON decoding failures.
             self.is_connected = False
+            logger.exception("AI response generation failed.")
             return None
+
 
 
     def chat(self, prompt, conversation_manager):
