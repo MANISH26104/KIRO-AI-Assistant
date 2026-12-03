@@ -17,3 +17,6 @@ AI_TIMEOUT = 60
 # AI Reliability Configuration
 AI_MAX_RETRIES = 2  # Retry failed requests up to 2 times.
 AI_RETRY_DELAY = 1  # Wait 1 second between retry attempts.
+
+# Database Configuration
+DATABASE_PATH = "D:/Project/KIRO/data/kiro_memory.db"

@@ -1,14 +1,25 @@
 
+from kiro.services.database_service import DatabaseService
+
+
 class ConversationManager:
     def __init__(self):
-        self.messages = []
+        # Initialize the database service.
+        self.database = DatabaseService()
+
+        # Load previously saved messages from SQLite.
+        self.messages = self.database.get_messages()
 
     def add_message(self, role, content):
+        # Validate message role and content.
         if role not in ("user", "assistant"):
             raise ValueError("Role must be 'user' or 'assistant'.")
 
         if not isinstance(content, str) or not content.strip():
             raise ValueError("Message content cannot be empty.")
+
+        # Save the message permanently before updating memory.
+        self.database.save_message(role, content)
 
         self.messages.append({
             "role": role,
@@ -16,10 +27,14 @@ class ConversationManager:
         })
 
     def get_history(self):
+        # Return a copy of the conversation history.
         return self.messages.copy()
 
     def clear_history(self):
+        # Clear both SQLite storage and in-memory history.
+        self.database.clear_messages()
         self.messages.clear()
 
     def get_message_count(self):
+        # Return the total number of messages.
         return len(self.messages)
