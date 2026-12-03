@@ -103,6 +103,7 @@ class AIService:
         payload = {
             "model": self.model_name,
             "messages": messages,
+            "think": False,  # Disable verbose thinking for faster responses.
             "stream": False
         }
 
