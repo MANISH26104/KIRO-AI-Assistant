@@ -17,9 +17,14 @@ class DatabaseService:
         # Initialize the database and its tables.
         self.initialize_database()
 
+    
     def get_connection(self):
-        # Open a connection to the SQLite database.
-        return sqlite3.connect(self.database_path)
+        # Allow SQLite to wait up to 10 seconds if the database is locked.
+        return sqlite3.connect(
+            self.database_path,
+            timeout=10
+        )
+
 
     def initialize_database(self):
         connection = None
