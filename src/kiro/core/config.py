@@ -20,3 +20,6 @@ AI_RETRY_DELAY = 1  # Wait 1 second between retry attempts.
 
 # Database Configuration
 DATABASE_PATH = "D:/Project/KIRO/data/kiro_memory.db"
+
+# Store SQLite database backups inside the KIRO data directory.
+DATABASE_BACKUP_PATH = "D:/Project/KIRO/data/backups"

@@ -1,8 +1,9 @@
 
 import sqlite3
 from pathlib import Path
+from datetime import datetime
 
-from kiro.core.config import DATABASE_PATH
+from kiro.core.config import DATABASE_PATH, DATABASE_BACKUP_PATH
 from kiro.core.logger import logger
 
 
@@ -11,12 +12,17 @@ class DatabaseService:
         # Store the database location.
         self.database_path = Path(DATABASE_PATH)
 
+        # Store the database backup directory.
+        self.backup_path = Path(DATABASE_BACKUP_PATH)
+
         # Create the data directory if it does not exist.
         self.database_path.parent.mkdir(parents=True, exist_ok=True)
 
+        # Create the backup directory if it does not exist.
+        self.backup_path.mkdir(parents=True, exist_ok=True)
+
         # Initialize the database and its tables.
         self.initialize_database()
-
     
     def get_connection(self):
         # Allow SQLite to wait up to 10 seconds if the database is locked.
@@ -52,6 +58,101 @@ class DatabaseService:
             # Always close the database connection.
             if connection is not None:
                 connection.close()
+
+
+    def create_backup(self):
+        # Generate a unique timestamp for the backup filename.
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+        backup_file = self.backup_path / f"kiro_memory_{timestamp}.db"
+
+        source_connection = None
+        backup_connection = None
+
+        try:
+            # Connect to the current database.
+            source_connection = self.get_connection()
+
+            # Create the backup database file.
+            backup_connection = sqlite3.connect(backup_file)
+
+            # Safely copy the database into the backup file.
+            source_connection.backup(backup_connection)
+
+            logger.info("Database backup created successfully: %s", backup_file)
+            return backup_file
+
+        except sqlite3.Error:
+            logger.exception("Failed to create database backup.")
+            raise
+
+        finally:
+            # Close both database connections.
+            if backup_connection is not None:
+                backup_connection.close()
+
+            if source_connection is not None:
+                source_connection.close()
+
+  
+        
+    def restore_backup(self, backup_file):
+        # Resolve and validate the selected backup file.
+        backup_file = Path(backup_file).resolve()
+        backup_directory = self.backup_path.resolve()
+
+        try:
+            backup_file.relative_to(backup_directory)
+        except ValueError:
+            raise ValueError("Backup file must be inside the backup directory.")
+
+        if not backup_file.is_file():
+            raise FileNotFoundError("Backup file does not exist.")
+
+        source_connection = None
+        destination_connection = None
+
+        try:
+            # Open the backup in read-only mode.
+            source_connection = sqlite3.connect(
+                f"{backup_file.as_uri()}?mode=ro",
+                uri=True
+            )
+
+            # Verify backup integrity before restoring it.
+            integrity = source_connection.execute(
+                "PRAGMA integrity_check"
+            ).fetchone()
+
+            if not integrity or integrity[0] != "ok":
+                raise sqlite3.DatabaseError("Backup integrity check failed.")
+
+            # Create a safety backup of the current database.
+            safety_backup = self.create_backup()
+
+            # Open the current database as the restore destination.
+            destination_connection = self.get_connection()
+
+            # Restore the selected backup into the current database.
+            source_connection.backup(destination_connection)
+
+            logger.info("Database restored successfully.")
+            logger.info("Previous database safety backup: %s", safety_backup)
+
+            return True
+
+        except sqlite3.Error:
+            logger.exception("Failed to restore database backup.")
+            raise
+
+        finally:
+            # Close both database connections.
+            if destination_connection is not None:
+                destination_connection.close()
+
+            if source_connection is not None:
+                source_connection.close()
+
+
 
     def save_message(self, role, content):
         # Validate message role and content before saving.
