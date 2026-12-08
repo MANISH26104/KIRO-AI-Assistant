@@ -30,6 +30,19 @@ class ConversationManager:
         # Return a copy of the conversation history.
         return self.messages.copy()
 
+    def refresh_history(self):
+        # Reload conversation history from the database.
+        self.messages = self.database.get_messages()
+
+    def restore_backup(self, backup_file):
+        # Restore the database from the selected backup.
+        result = self.database.restore_backup(backup_file)
+
+        # Refresh in-memory history after successful restoration.
+        self.refresh_history()
+
+        return result
+
     def clear_history(self):
         # Clear both SQLite storage and in-memory history.
         self.database.clear_messages()
