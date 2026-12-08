@@ -210,20 +210,45 @@ class AIService:
         return None
 
 
-
-
+    
     def chat(self, prompt, conversation_manager):
         # Reject invalid or empty prompts.
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("Prompt must be a non-empty string.")
 
-        # Remove unnecessary spaces from the prompt.
         prompt = prompt.strip()
 
-        # Retrieve only the 10 most recent messages for AI context.
+        # Retrieve the 10 most recent conversation messages.
         history = conversation_manager.get_recent_history(limit=10)
 
-        # Generate a response using the previous messages.
+        # Retrieve explicitly saved long-term memories.
+        memories = conversation_manager.get_memories()
+
+        # Build memory context only when saved memories exist.
+        if memories:
+            memory_context = "\n".join(
+                f"- {memory['category']}: {memory['key']} = {memory['value']}"
+                for memory in memories
+            )
+
+            system_message = {
+                "role": "system",
+                "content": (
+                    "You are KIRO, a personal AI assistant. "
+                    "Use the following saved memories when relevant. "
+                    "Treat them as the user's explicitly saved facts. "
+                    "Do not invent or guess personal information. "
+                    "If a requested fact is not present in these memories "
+                    "or the conversation, say that you do not know.\n\n"
+                    "Saved memories:\n"
+                    f"{memory_context}"
+                )
+            }
+
+            # Place saved memory context before conversation history.
+            history = [system_message] + history
+
+        # Generate a response using conversation and memory context.
         response = self.generate_response(
             prompt,
             conversation_history=history
@@ -235,6 +260,7 @@ class AIService:
             conversation_manager.add_message("assistant", response)
 
         return response
+
 
     def get_status(self):
         # Fetch connection and model information in one request.

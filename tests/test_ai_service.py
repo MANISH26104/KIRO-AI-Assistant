@@ -224,5 +224,92 @@ class TestAIServiceConnection(unittest.TestCase):
 
 
 
+    @patch("kiro.services.ai_service.AIService.generate_response")
+    def test_chat_includes_saved_memories(self, mock_generate):
+        # Simulate a valid AI response.
+        mock_generate.return_value = "Your name is Manish."
+
+        # Mock the conversation manager.
+        conversation_manager = MagicMock()
+        conversation_manager.get_recent_history.return_value = []
+        conversation_manager.get_memories.return_value = [
+            {
+                "category": "personal",
+                "key": "name",
+                "value": "Manish"
+            }
+        ]
+
+        result = self.service.chat("What is my name?", conversation_manager)
+
+        # Verify that saved memory is included in the AI context.
+        self.assertEqual(result, "Your name is Manish.")
+
+        call_args = mock_generate.call_args
+        history = call_args.kwargs["conversation_history"]
+
+        self.assertEqual(history[0]["role"], "system")
+        self.assertIn("Manish", history[0]["content"])
+
+        # Verify that the conversation was saved.
+        conversation_manager.add_message.assert_any_call(
+            "user", "What is my name?"
+        )
+        conversation_manager.add_message.assert_any_call(
+            "assistant", "Your name is Manish."
+        )
+
+    @patch("kiro.services.ai_service.AIService.generate_response")
+    def test_chat_includes_multiple_memories(self, mock_generate):
+        # Simulate a valid AI response.
+        mock_generate.return_value = "Your favourite language is Python."
+
+        # Provide multiple saved memories.
+        conversation_manager = MagicMock()
+        conversation_manager.get_recent_history.return_value = []
+        conversation_manager.get_memories.return_value = [
+            {
+                "category": "personal",
+                "key": "name",
+                "value": "Manish"
+            },
+            {
+                "category": "preferences",
+                "key": "language",
+                "value": "Python"
+            }
+        ]
+
+        self.service.chat("What is my favourite language?", conversation_manager)
+
+        # Verify that all saved memories are included.
+        history = mock_generate.call_args.kwargs["conversation_history"]
+        memory_context = history[0]["content"]
+
+        self.assertIn("Manish", memory_context)
+        self.assertIn("Python", memory_context)
+
+    @patch("kiro.services.ai_service.AIService.generate_response")
+    def test_chat_without_memories(self, mock_generate):
+        # Simulate a normal AI response.
+        mock_generate.return_value = "Hello! How can I help?"
+
+        # Provide conversation history without saved memories.
+        conversation_manager = MagicMock()
+        conversation_manager.get_recent_history.return_value = [
+            {"role": "user", "content": "Hello"}
+        ]
+        conversation_manager.get_memories.return_value = []
+
+        result = self.service.chat("Hi", conversation_manager)
+
+        self.assertEqual(result, "Hello! How can I help?")
+
+        # Verify that no extra system memory message was added.
+        history = mock_generate.call_args.kwargs["conversation_history"]
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]["content"], "Hello")
+
+
 if __name__ == "__main__":
     unittest.main()
