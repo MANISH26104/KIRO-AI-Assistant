@@ -102,5 +102,53 @@ class TestConversationManager(unittest.TestCase):
         )
 
 
+
+    def test_save_memory(self):
+        # Save a long-term memory through ConversationManager.
+        result = self.conversation.save_memory(
+            "personal",
+            "name",
+            "Manish"
+        )
+
+        self.assertTrue(result)
+
+        memories = self.conversation.get_memories()
+
+        self.assertEqual(len(memories), 1)
+        self.assertEqual(memories[0]["key"], "name")
+        self.assertEqual(memories[0]["value"], "Manish")
+
+    def test_get_memories_by_category(self):
+        # Save memories in different categories.
+        self.conversation.save_memory("personal", "name", "Manish")
+        self.conversation.save_memory("personal", "city", "Nagpur")
+        self.conversation.save_memory(
+            "preferences",
+            "language",
+            "Python"
+        )
+
+        # Retrieve only personal memories.
+        memories = self.conversation.get_memories("personal")
+
+        self.assertEqual(len(memories), 2)
+        self.assertTrue(
+            all(memory["category"] == "personal" for memory in memories)
+        )
+
+    def test_memory_persists_after_restart(self):
+        # Save a memory using the current conversation manager.
+        self.conversation.save_memory("personal", "name", "Manish")
+
+        # Create a new manager to simulate an application restart.
+        new_conversation = ConversationManager()
+
+        memories = new_conversation.get_memories()
+
+        self.assertEqual(len(memories), 1)
+        self.assertEqual(memories[0]["value"], "Manish")
+
+
 if __name__ == "__main__":
     unittest.main()

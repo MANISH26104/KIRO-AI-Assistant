@@ -44,6 +44,15 @@ class ConversationManager:
         # Reload conversation history from the database.
         self.messages = self.database.get_messages()
 
+
+    def save_memory(self, category, key, value):
+        # Save long-term memory through the database service.
+        return self.database.save_memory(category, key, value)
+
+    def get_memories(self, category=None):
+        # Retrieve saved long-term memories.
+        return self.database.get_memories(category)
+
     def restore_backup(self, backup_file):
         # Restore the database from the selected backup.
         result = self.database.restore_backup(backup_file)
