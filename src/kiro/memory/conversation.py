@@ -30,6 +30,16 @@ class ConversationManager:
         # Return a copy of the conversation history.
         return self.messages.copy()
 
+
+    def get_recent_history(self, limit=10):
+        # Validate the requested message limit.
+        if not isinstance(limit, int) or limit <= 0:
+            raise ValueError("History limit must be a positive integer.")
+
+        # Return only the most recent messages for AI context.
+        return self.messages[-limit:]
+
+
     def refresh_history(self):
         # Reload conversation history from the database.
         self.messages = self.database.get_messages()

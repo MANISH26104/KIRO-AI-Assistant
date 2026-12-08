@@ -30,6 +30,36 @@ class TestConversationManager(unittest.TestCase):
         # Initialize the conversation manager.
         self.conversation = ConversationManager()
 
+
+    def test_get_recent_history(self):
+        # Add 12 messages to the conversation.
+        for number in range(1, 13):
+            self.conversation.add_message("user", f"Message {number}")
+
+        # Retrieve only the 10 most recent messages.
+        history = self.conversation.get_recent_history()
+
+        self.assertEqual(len(history), 10)
+        self.assertEqual(history[0]["content"], "Message 3")
+        self.assertEqual(history[-1]["content"], "Message 12")
+
+    def test_get_recent_history_custom_limit(self):
+        # Add 5 messages to the conversation.
+        for number in range(1, 6):
+            self.conversation.add_message("user", f"Message {number}")
+
+        # Retrieve only the 3 most recent messages.
+        history = self.conversation.get_recent_history(limit=3)
+
+        self.assertEqual(len(history), 3)
+        self.assertEqual(history[0]["content"], "Message 3")
+
+    def test_get_recent_history_invalid_limit(self):
+        # Verify that a zero limit is rejected.
+        with self.assertRaises(ValueError):
+            self.conversation.get_recent_history(limit=0)
+
+
     def tearDown(self):
         # Stop patches and remove temporary test files.
         self.backup_patch.stop()

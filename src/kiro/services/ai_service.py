@@ -220,8 +220,8 @@ class AIService:
         # Remove unnecessary spaces from the prompt.
         prompt = prompt.strip()
 
-        # Retrieve previous conversation history.
-        history = conversation_manager.get_history()
+        # Retrieve only the 10 most recent messages for AI context.
+        history = conversation_manager.get_recent_history(limit=10)
 
         # Generate a response using the previous messages.
         response = self.generate_response(
