@@ -135,5 +135,91 @@ class TestDatabaseService(unittest.TestCase):
         self.assertEqual(self.database.get_messages(), [])
 
 
+
+    def test_save_and_retrieve_memory(self):
+        # Save a long-term memory.
+        self.database.save_memory("personal", "name", "Manish")
+
+        memories = self.database.get_memories()
+
+        self.assertEqual(len(memories), 1)
+        self.assertEqual(memories[0]["category"], "personal")
+        self.assertEqual(memories[0]["key"], "name")
+        self.assertEqual(memories[0]["value"], "Manish")
+
+    def test_update_existing_memory(self):
+        # Saving the same category and key should update the value.
+        self.database.save_memory("personal", "name", "Manish")
+        self.database.save_memory("personal", "name", "Rahul")
+
+        memories = self.database.get_memories()
+
+        self.assertEqual(len(memories), 1)
+        self.assertEqual(memories[0]["value"], "Rahul")
+
+    def test_get_memories_by_category(self):
+        # Save memories in different categories.
+        self.database.save_memory("personal", "name", "Manish")
+        self.database.save_memory("personal", "city", "Nagpur")
+        self.database.save_memory("preferences", "language", "Python")
+
+        memories = self.database.get_memories("personal")
+
+        self.assertEqual(len(memories), 2)
+        self.assertTrue(
+            all(memory["category"] == "personal" for memory in memories)
+        )
+
+    def test_invalid_memory_values(self):
+        # Reject empty or non-string memory information.
+        invalid_values = [
+            ("", "name", "Manish"),
+            ("personal", "", "Manish"),
+            ("personal", "name", ""),
+            (" ", "name", "Manish"),
+            ("personal", "name", " "),
+            (None, "name", "Manish"),
+        ]
+
+        for category, key, value in invalid_values:
+            with self.subTest(category=category, key=key, value=value):
+                with self.assertRaises(ValueError):
+                    self.database.save_memory(category, key, value)
+
+    def test_clear_messages_preserves_memories(self):
+        # Save both conversation history and long-term memory.
+        self.database.save_message("user", "Hello KIRO!")
+        self.database.save_memory("personal", "name", "Manish")
+
+        # Clear conversation history.
+        self.database.clear_messages()
+
+        # Conversation history should be empty.
+        self.assertEqual(self.database.get_messages(), [])
+
+        # Long-term memory should remain available.
+        memories = self.database.get_memories()
+        self.assertEqual(len(memories), 1)
+        self.assertEqual(memories[0]["value"], "Manish")
+
+    def test_backup_and_restore_preserves_memories(self):
+        # Save a memory and create a database backup.
+        self.database.save_memory("personal", "name", "Manish")
+        backup_file = self.database.create_backup()
+
+        # Change the memory after creating the backup.
+        self.database.save_memory("personal", "name", "Rahul")
+
+        # Restore the previous database backup.
+        result = self.database.restore_backup(backup_file)
+
+        memories = self.database.get_memories()
+
+        # Verify that the original memory was restored.
+        self.assertTrue(result)
+        self.assertEqual(len(memories), 1)
+        self.assertEqual(memories[0]["value"], "Manish")
+
+
 if __name__ == "__main__":
     unittest.main()

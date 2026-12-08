@@ -32,6 +32,8 @@ class DatabaseService:
         )
 
 
+    
+
     def initialize_database(self):
         connection = None
 
@@ -39,12 +41,26 @@ class DatabaseService:
             connection = self.get_connection()
 
             with connection:
+                # Create the conversation history table.
                 connection.execute("""
                     CREATE TABLE IF NOT EXISTS conversations (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         role TEXT NOT NULL CHECK(role IN ('user', 'assistant')),
                         content TEXT NOT NULL,
                         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                    )
+                """)
+
+                # Create the long-term memories table.
+                connection.execute("""
+                    CREATE TABLE IF NOT EXISTS memories (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        category TEXT NOT NULL,
+                        key TEXT NOT NULL,
+                        value TEXT NOT NULL,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        UNIQUE(category, key)
                     )
                 """)
 
@@ -58,6 +74,7 @@ class DatabaseService:
             # Always close the database connection.
             if connection is not None:
                 connection.close()
+
 
 
     def create_backup(self):
@@ -209,6 +226,8 @@ class DatabaseService:
             if connection is not None:
                 connection.close()
 
+    
+
     def clear_messages(self):
         # Remove all stored conversation messages.
         connection = None
@@ -217,12 +236,86 @@ class DatabaseService:
             connection = self.get_connection()
 
             with connection:
+                # Delete conversation history only.
                 connection.execute("DELETE FROM conversations")
 
             logger.info("Conversation history cleared successfully.")
 
         except sqlite3.Error:
             logger.exception("Failed to clear conversation history.")
+            raise
+
+        finally:
+            if connection is not None:
+                connection.close()
+
+    def save_memory(self, category, key, value):
+        # Validate memory information before saving.
+        if not all(
+            isinstance(item, str) and item.strip()
+            for item in (category, key, value)
+        ):
+            raise ValueError("Category, key, and value cannot be empty.")
+
+        connection = None
+
+        try:
+            connection = self.get_connection()
+
+            with connection:
+                # Update existing memory instead of creating duplicates.
+                connection.execute("""
+                    INSERT INTO memories (category, key, value)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(category, key)
+                    DO UPDATE SET
+                        value = excluded.value,
+                        updated_at = CURRENT_TIMESTAMP
+                """, (category.strip(), key.strip(), value.strip()))
+
+            logger.info("Memory saved successfully.")
+            return True
+
+        except sqlite3.Error:
+            logger.exception("Failed to save memory.")
+            raise
+
+        finally:
+            if connection is not None:
+                connection.close()
+
+    def get_memories(self, category=None):
+        # Retrieve all memories or memories from a specific category.
+        connection = None
+
+        try:
+            connection = self.get_connection()
+
+            if category is not None:
+                cursor = connection.execute("""
+                    SELECT category, key, value
+                    FROM memories
+                    WHERE category = ?
+                    ORDER BY id ASC
+                """, (category,))
+            else:
+                cursor = connection.execute("""
+                    SELECT category, key, value
+                    FROM memories
+                    ORDER BY id ASC
+                """)
+
+            return [
+                {
+                    "category": memory_category,
+                    "key": key,
+                    "value": value
+                }
+                for memory_category, key, value in cursor.fetchall()
+            ]
+
+        except sqlite3.Error:
+            logger.exception("Failed to retrieve memories.")
             raise
 
         finally:
