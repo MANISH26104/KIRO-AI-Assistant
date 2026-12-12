@@ -284,6 +284,7 @@ class DatabaseService:
             if connection is not None:
                 connection.close()
 
+
     def get_memories(self, category=None):
         # Retrieve all memories or memories from a specific category.
         connection = None

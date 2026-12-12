@@ -3,6 +3,8 @@ import json
 import time
 import urllib.error
 import urllib.request
+from kiro.services.memory_service import MemoryService
+
 
 from kiro.core.logger import logger
 
@@ -75,7 +77,7 @@ class AIService:
             model.get("name", "") == self.model_name
             for model in models
             if isinstance(model, dict)
-        )
+           )
 
         # Log whether the configured AI model was found.
         if model_available:
@@ -211,6 +213,7 @@ class AIService:
 
 
     
+    
     def chat(self, prompt, conversation_manager):
         # Reject invalid or empty prompts.
         if not isinstance(prompt, str) or not prompt.strip():
@@ -258,6 +261,13 @@ class AIService:
         if isinstance(response, str) and response.strip():
             conversation_manager.add_message("user", prompt)
             conversation_manager.add_message("assistant", response)
+
+            # Extract and save long-term memories.
+            try:
+                memory_service = MemoryService(self, conversation_manager)
+                memory_service.extract_and_save(prompt)
+            except Exception as error:
+                logger.warning("Automatic memory extraction failed: %s", error)
 
         return response
 
