@@ -290,6 +290,7 @@ class TestAIServiceConnection(unittest.TestCase):
         self.assertIn("Manish", memory_context)
         self.assertIn("Python", memory_context)
 
+
     @patch("kiro.services.ai_service.AIService.generate_response")
     @patch("kiro.services.ai_service.MemoryService.extract_and_save")
     def test_chat_without_memories(self, mock_extract, mock_generate):
@@ -309,6 +310,55 @@ class TestAIServiceConnection(unittest.TestCase):
         history = mock_generate.call_args.kwargs["conversation_history"]
         self.assertEqual(len(history), 1)
         self.assertEqual(history[0]["content"], "Hello")
+
+
+
+    @patch("kiro.services.ai_service.MemoryService.extract_and_save")
+    @patch("kiro.services.ai_service.AIService.generate_response")
+    def test_chat_survives_memory_extraction_failure(
+        self, mock_generate, mock_extract
+    ):
+        # Simulate a successful normal AI response.
+        mock_generate.return_value = "Hello! I am KIRO."
+
+        # Simulate memory extraction failure.
+        mock_extract.side_effect = RuntimeError("Memory extraction failed")
+
+        conversation_manager = MagicMock()
+        conversation_manager.get_recent_history.return_value = []
+        conversation_manager.get_memories.return_value = []
+
+        result = self.service.chat("Hello", conversation_manager)
+
+        # Chat must succeed even when memory extraction fails.
+        self.assertEqual(result, "Hello! I am KIRO.")
+
+        conversation_manager.add_message.assert_any_call("user", "Hello")
+        conversation_manager.add_message.assert_any_call(
+            "assistant", "Hello! I am KIRO."
+        )
+
+        mock_extract.assert_called_once_with("Hello")
+
+    @patch("kiro.services.ai_service.MemoryService.extract_and_save")
+    @patch("kiro.services.ai_service.AIService.generate_response")
+    def test_chat_skips_memory_extraction_for_invalid_response(
+        self, mock_generate, mock_extract
+    ):
+        # Simulate an invalid AI response.
+        mock_generate.return_value = None
+
+        conversation_manager = MagicMock()
+        conversation_manager.get_recent_history.return_value = []
+        conversation_manager.get_memories.return_value = []
+
+        result = self.service.chat("Hello", conversation_manager)
+
+        self.assertIsNone(result)
+
+        # Invalid responses must not be saved or extracted.
+        conversation_manager.add_message.assert_not_called()
+        mock_extract.assert_not_called()
 
 
 if __name__ == "__main__":
