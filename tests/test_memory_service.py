@@ -18,7 +18,6 @@ class TestMemoryService(unittest.TestCase):
         )
 
     def test_save_valid_memory(self):
-        # Simulate a valid fact extracted by the AI.
         self.ai_service.generate_response.return_value = (
             '{"memories": [{"category": "personal", '
             '"key": "favorite_color", "value": "Magenta", '
@@ -31,13 +30,10 @@ class TestMemoryService(unittest.TestCase):
 
         self.assertEqual(result, 1)
         self.conversation_manager.save_memory.assert_called_once_with(
-            "personal",
-            "favorite_color",
-            "Magenta"
+            "personal", "favorite_color", "Magenta"
         )
 
     def test_reject_memory_without_matching_evidence(self):
-        # Reject facts that are not supported by the original message.
         self.ai_service.generate_response.return_value = (
             '{"memories": [{"category": "personal", '
             '"key": "favorite_color", "value": "Magenta", '
@@ -52,7 +48,6 @@ class TestMemoryService(unittest.TestCase):
         self.conversation_manager.save_memory.assert_not_called()
 
     def test_reject_value_not_present_in_evidence(self):
-        # Reject extracted values that do not match their evidence.
         self.ai_service.generate_response.return_value = (
             '{"memories": [{"category": "personal", '
             '"key": "favorite_color", "value": "Purple", '
@@ -67,10 +62,7 @@ class TestMemoryService(unittest.TestCase):
         self.conversation_manager.save_memory.assert_not_called()
 
     def test_no_memory_found(self):
-        # Handle messages that contain no personal facts.
-        self.ai_service.generate_response.return_value = (
-            '{"memories": []}'
-        )
+        self.ai_service.generate_response.return_value = '{"memories": []}'
 
         result = self.service.extract_and_save("Hello KIRO.")
 
@@ -78,7 +70,6 @@ class TestMemoryService(unittest.TestCase):
         self.conversation_manager.save_memory.assert_not_called()
 
     def test_invalid_json_response(self):
-        # Handle invalid JSON returned by the AI.
         self.ai_service.generate_response.return_value = "Invalid JSON"
 
         result = self.service.extract_and_save(
@@ -89,11 +80,81 @@ class TestMemoryService(unittest.TestCase):
         self.conversation_manager.save_memory.assert_not_called()
 
     def test_empty_user_message(self):
-        # Ignore empty user messages.
         result = self.service.extract_and_save("   ")
 
         self.assertEqual(result, 0)
         self.ai_service.generate_response.assert_not_called()
+
+    def test_parse_markdown_wrapped_json(self):
+        # Accept JSON surrounded by Markdown code fences.
+        self.ai_service.generate_response.return_value = (
+            '```json\n'
+            '{"memories": [{"category": "personal", '
+            '"key": "surname", "value": "Dighore", '
+            '"evidence": "My surname is Dighore."}]}\n'
+            '```'
+        )
+
+        result = self.service.extract_and_save("My surname is Dighore.")
+
+        self.assertEqual(result, 1)
+        self.conversation_manager.save_memory.assert_called_once_with(
+            "personal", "surname", "Dighore"
+        )
+
+    def test_parse_json_with_extra_text(self):
+        # Accept valid JSON surrounded by extra response text.
+        self.ai_service.generate_response.return_value = (
+            'Here is the extracted data:\n'
+            '{"memories": [{"category": "personal", '
+            '"key": "surname", "value": "Dighore", '
+            '"evidence": "My surname is Dighore."}]}\n'
+            'Extraction complete.'
+        )
+
+        result = self.service.extract_and_save("My surname is Dighore.")
+
+        self.assertEqual(result, 1)
+        self.conversation_manager.save_memory.assert_called_once()
+
+    def test_normalize_memory_keys(self):
+        # Different key formats should produce the same normalized key.
+        self.ai_service.generate_response.return_value = (
+            '{"memories": ['
+            '{"category": "personal", "key": "Favorite Color", '
+            '"value": "Blue", "evidence": "My favorite color is Blue."},'
+            '{"category": "personal", "key": "favorite-color", '
+            '"value": "Magenta", "evidence": "My favorite color is Magenta."}'
+            ']}'
+        )
+
+        result = self.service.extract_and_save(
+            "My favorite color is Blue. My favorite color is Magenta."
+        )
+
+        self.assertEqual(result, 2)
+
+        calls = self.conversation_manager.save_memory.call_args_list
+
+        self.assertEqual(calls[0].args[:2], ("personal", "favorite_color"))
+        self.assertEqual(calls[1].args[:2], ("personal", "favorite_color"))
+
+    def test_existing_memory_key_can_be_updated(self):
+        # The same normalized key is passed to the database for an update.
+        self.ai_service.generate_response.return_value = (
+            '{"memories": [{"category": "personal", '
+            '"key": "favorite-color", "value": "Magenta", '
+            '"evidence": "My favorite color is Magenta."}]}'
+        )
+
+        result = self.service.extract_and_save(
+            "My favorite color is Magenta."
+        )
+
+        self.assertEqual(result, 1)
+        self.conversation_manager.save_memory.assert_called_once_with(
+            "personal", "favorite_color", "Magenta"
+        )
 
 
 if __name__ == "__main__":
