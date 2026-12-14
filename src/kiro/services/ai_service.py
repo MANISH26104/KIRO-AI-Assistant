@@ -3,11 +3,9 @@ import json
 import time
 import urllib.error
 import urllib.request
+
 from kiro.services.memory_service import MemoryService
-
-
 from kiro.core.logger import logger
-
 from kiro.core.config import (
     AI_MODEL,
     AI_BASE_URL,
@@ -15,6 +13,7 @@ from kiro.core.config import (
     AI_MAX_RETRIES,
     AI_RETRY_DELAY
 )
+
 
 class AIService:
     def __init__(self):
@@ -27,7 +26,6 @@ class AIService:
         self.max_retries = AI_MAX_RETRIES
         self.retry_delay = AI_RETRY_DELAY
 
-   
     def _get_models(self):
         # Fetch available models and update the connection status.
         url = f"{self.base_url.rstrip('/')}/api/tags"
@@ -49,7 +47,6 @@ class AIService:
                 logger.warning("Ollama returned an invalid model list.")
                 return []
 
-            # Record successful connection and model retrieval.
             logger.info("Ollama connection established successfully.")
             return models
 
@@ -58,13 +55,11 @@ class AIService:
             logger.warning("Unable to connect to Ollama or retrieve model information.")
             return None
 
-
     def check_connection(self):
         # Check whether the Ollama API is reachable.
         self._get_models()
         return self.is_connected
 
-    
     def check_model(self):
         # Check whether the configured model is available.
         models = self._get_models()
@@ -77,9 +72,8 @@ class AIService:
             model.get("name", "") == self.model_name
             for model in models
             if isinstance(model, dict)
-           )
+        )
 
-        # Log whether the configured AI model was found.
         if model_available:
             logger.info("Configured AI model '%s' is available.", self.model_name)
         else:
@@ -87,10 +81,6 @@ class AIService:
 
         return model_available
 
-
-    
-    
-    
     def generate_response(self, prompt, conversation_history=None):
         url = f"{self.base_url.rstrip('/')}/api/chat"
 
@@ -105,7 +95,7 @@ class AIService:
         payload = {
             "model": self.model_name,
             "messages": messages,
-            "think": False,  # Disable verbose thinking for faster responses.
+            "think": False,
             "stream": False
         }
 
@@ -118,8 +108,7 @@ class AIService:
             method="POST"
         )
 
-
-        # Start measuring the total AI request processing time.
+        # Measure the total AI request processing time.
         start_time = time.perf_counter()
 
         # Retry failed requests using the configured retry settings.
@@ -154,11 +143,8 @@ class AIService:
                     logger.warning("AI returned an empty or invalid response.")
                     return None
 
-                
-               
                 self.is_connected = True
 
-                # Calculate total processing time, including any retries.
                 response_time = time.perf_counter() - start_time
 
                 logger.info(
@@ -167,7 +153,6 @@ class AIService:
                 )
 
                 return content.strip()
-
 
             except urllib.error.HTTPError as error:
                 # Retry temporary server errors and rate limits.
@@ -211,9 +196,6 @@ class AIService:
         logger.error("AI request failed after all retry attempts.")
         return None
 
-
-    
-    
     def chat(self, prompt, conversation_manager):
         # Reject invalid or empty prompts.
         if not isinstance(prompt, str) or not prompt.strip():
@@ -227,29 +209,47 @@ class AIService:
         # Retrieve explicitly saved long-term memories.
         memories = conversation_manager.get_memories()
 
-        # Build memory context only when saved memories exist.
+        # Build memory context when saved memories are available.
         if memories:
             memory_context = "\n".join(
                 f"- {memory['category']}: {memory['key']} = {memory['value']}"
                 for memory in memories
             )
+        else:
+            memory_context = "No long-term memories are currently saved."
 
-            system_message = {
-                "role": "system",
-                "content": (
-                    "You are KIRO, a personal AI assistant. "
-                    "Use the following saved memories when relevant. "
-                    "Treat them as the user's explicitly saved facts. "
-                    "Do not invent or guess personal information. "
-                    "If a requested fact is not present in these memories "
-                    "or the conversation, say that you do not know.\n\n"
-                    "Saved memories:\n"
-                    f"{memory_context}"
-                )
-            }
+        # Always provide memory instructions, even when no memories exist.
+        system_message = {
+            "role": "system",
+            "content": (
+                "You are KIRO, a personal AI assistant.\n\n"
 
-            # Place saved memory context before conversation history.
-            history = [system_message] + history
+                "MEMORY SYSTEM:\n"
+                "1. You have a local SQLite-based long-term memory system. "
+                "Saved memories are retrieved and provided in this prompt.\n"
+                "2. Long-term saved memories and recent conversation history "
+                "are two different sources of context.\n"
+                "3. Use saved memories and recent conversation history when "
+                "relevant to the user's question.\n"
+                "4. Do not assume that every user message is permanently saved. "
+                "Memory extraction happens after a successful chat response, "
+                "and saving is not guaranteed for every message.\n"
+                "5. Never claim that a fact is permanently saved unless it "
+                "actually appears in the saved memories provided to you.\n"
+                "6. Never invent, guess, or falsely claim personal information. "
+                "If a requested fact is unavailable in both saved memories "
+                "and recent conversation history, honestly say that you do not know.\n"
+                "7. Do not claim that the memory system does not exist. "
+                "If no saved memories are provided, say that no long-term "
+                "memory is currently available for that fact.\n\n"
+
+                "SAVED LONG-TERM MEMORIES:\n"
+                f"{memory_context}"
+            )
+        }
+
+        # Place system instructions before recent conversation history.
+        history = [system_message] + history
 
         # Generate a response using conversation and memory context.
         response = self.generate_response(
@@ -270,7 +270,6 @@ class AIService:
                 logger.warning("Automatic memory extraction failed: %s", error)
 
         return response
-
 
     def get_status(self):
         # Fetch connection and model information in one request.

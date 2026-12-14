@@ -291,6 +291,7 @@ class TestAIServiceConnection(unittest.TestCase):
         self.assertIn("Python", memory_context)
 
 
+   
     @patch("kiro.services.ai_service.AIService.generate_response")
     @patch("kiro.services.ai_service.MemoryService.extract_and_save")
     def test_chat_without_memories(self, mock_extract, mock_generate):
@@ -306,10 +307,20 @@ class TestAIServiceConnection(unittest.TestCase):
 
         self.assertEqual(result, "Hello! How can I help?")
 
-        # Verify no extra system memory message was added.
+        # Verify that memory instructions are always included.
         history = mock_generate.call_args.kwargs["conversation_history"]
-        self.assertEqual(len(history), 1)
-        self.assertEqual(history[0]["content"], "Hello")
+
+        self.assertEqual(len(history), 2)
+        self.assertEqual(history[0]["role"], "system")
+        self.assertIn("SQLite-based long-term memory", history[0]["content"])
+        self.assertIn(
+            "No long-term memories are currently saved.",
+            history[0]["content"]
+        )
+
+        # Verify that recent conversation history is preserved.
+        self.assertEqual(history[1]["role"], "user")
+        self.assertEqual(history[1]["content"], "Hello")
 
 
 
