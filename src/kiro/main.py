@@ -1,53 +1,66 @@
 
+from datetime import datetime
+
 from kiro.core.engine import KiroEngine
 from kiro.core.logger import logger
 
 
 def main():
-    # Display application startup information.
-    print("KIRO AI Assistant")
-    print("Initializing system...")
+    print("\n========== KIRO AI ==========")
+    print("Initializing...")
 
     kiro = KiroEngine()
 
     try:
-        # Start the KIRO engine.
         kiro.start()
 
-        print("System initialized successfully.")
-        print("\nKIRO is ready. Type 'exit' to quit.\n")
+        print("System ready.")
+        print("Type 'exit' to quit.\n")
 
-        # Keep accepting messages until the user exits.
         while True:
-            prompt = input("You: ").strip()
+            try:
+                prompt = input("You: ").strip()
+            except EOFError:
+                print("\nKIRO: Goodbye!")
+                break
 
-            # Exit the chat loop when requested.
             if prompt.lower() in ("exit", "quit"):
                 print("KIRO: Goodbye!")
                 break
 
-            # Ignore empty messages.
             if not prompt:
                 continue
 
-            # Send the message to KIRO's AI service.
             response = kiro.chat(prompt)
 
             if response is not None:
-                print(f"KIRO: {response}")
+                print(f"\nKIRO: {response}")
+
+                # Display the current date, time, and AI response duration.
+                current_time = datetime.now().strftime("%d-%m-%Y | %H:%M:%S")
+                response_time = kiro.ai_service.last_response_time
+
+                if response_time is not None:
+                    print(
+                        f"\n[{current_time}] "
+                        f"[Response time: {response_time:.2f} sec]\n"
+                    )
+                else:
+                    print(f"\n[{current_time}] [Response time: unavailable]\n")
+
             else:
-                print("KIRO: AI service is currently unavailable.")
+                current_time = datetime.now().strftime("%d-%m-%Y | %H:%M:%S")
+                print("\nKIRO: AI service is currently unavailable.")
+                print(f"[{current_time}] [Response time: unavailable]\n")
 
     except KeyboardInterrupt:
         print("\nKIRO: Shutting down...")
 
     except Exception:
-        # Log unexpected errors without exposing technical details to the user.
         logger.exception("An unexpected error occurred in KIRO.")
-        print("KIRO: An unexpected error occurred. Please check the logs.")
+        print("\nKIRO: An unexpected error occurred. Please check the logs.")
 
     finally:
-        # Always attempt to stop KIRO safely.
         if kiro.state.is_active:
             kiro.stop()
 

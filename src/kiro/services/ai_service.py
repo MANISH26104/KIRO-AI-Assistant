@@ -21,6 +21,7 @@ class AIService:
         self.model_name = AI_MODEL
         self.base_url = AI_BASE_URL
         self.timeout = AI_TIMEOUT
+        self.last_response_time = None
 
         # Configure retry attempts and delay for failed AI requests.
         self.max_retries = AI_MAX_RETRIES
@@ -109,6 +110,7 @@ class AIService:
         )
 
         # Measure the total AI request processing time.
+        self.last_response_time = None
         start_time = time.perf_counter()
 
         # Retry failed requests using the configured retry settings.
@@ -146,6 +148,7 @@ class AIService:
                 self.is_connected = True
 
                 response_time = time.perf_counter() - start_time
+                self.last_response_time = response_time
 
                 logger.info(
                     "AI response generated successfully in %.2f seconds.",
