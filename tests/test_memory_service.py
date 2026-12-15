@@ -118,7 +118,7 @@ class TestMemoryService(unittest.TestCase):
         self.conversation_manager.save_memory.assert_called_once()
 
     def test_normalize_memory_keys(self):
-        # Different key formats should produce the same normalized key.
+        # Different key formats should produce one normalized key.
         self.ai_service.generate_response.return_value = (
             '{"memories": ['
             '{"category": "personal", "key": "Favorite Color", '
@@ -154,6 +154,40 @@ class TestMemoryService(unittest.TestCase):
         self.assertEqual(result, 1)
         self.conversation_manager.save_memory.assert_called_once_with(
             "personal", "favorite_color", "Magenta"
+        )
+
+    def test_accept_evidence_with_punctuation_difference(self):
+        # Evidence should match even when punctuation differs.
+        self.ai_service.generate_response.return_value = (
+            '{"memories": [{"category": "personal", '
+            '"key": "surname", "value": "Dighore", '
+            '"evidence": "My surname is Dighore"}]}'
+        )
+
+        result = self.service.extract_and_save(
+            "My surname is Dighore."
+        )
+
+        self.assertEqual(result, 1)
+        self.conversation_manager.save_memory.assert_called_once_with(
+            "personal", "surname", "Dighore"
+        )
+
+    def test_accept_evidence_with_extra_whitespace(self):
+        # Evidence should match despite repeated whitespace.
+        self.ai_service.generate_response.return_value = (
+            '{"memories": [{"category": "personal", '
+            '"key": "surname", "value": "Dighore", '
+            '"evidence": "My surname is Dighore."}]}'
+        )
+
+        result = self.service.extract_and_save(
+            "My surname is  Dighore."
+        )
+
+        self.assertEqual(result, 1)
+        self.conversation_manager.save_memory.assert_called_once_with(
+            "personal", "surname", "Dighore"
         )
 
 

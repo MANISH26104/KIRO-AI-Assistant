@@ -1,6 +1,7 @@
 
 import json
 import re
+import string
 
 from kiro.core.logger import logger
 
@@ -16,6 +17,12 @@ class MemoryService:
         # Convert variations of a key into one consistent format.
         normalized = re.sub(r"[^a-zA-Z0-9]+", "_", value.strip())
         return normalized.strip("_").lower()
+
+    @staticmethod
+    def _normalize_evidence(value):
+        # Normalize whitespace and punctuation for reliable comparison.
+        value = re.sub(r"\s+", " ", value.casefold()).strip()
+        return value.translate(str.maketrans("", "", string.punctuation))
 
     @staticmethod
     def _parse_response(response):
@@ -97,6 +104,9 @@ User message:
 
         saved_count = 0
 
+        # Normalize original text once before validating extracted evidence.
+        normalized_message = self._normalize_evidence(user_message)
+
         for memory in memories[:5]:
             if not isinstance(memory, dict):
                 continue
@@ -113,8 +123,10 @@ User message:
             ):
                 continue
 
-            # Require evidence to exist in the original user message.
-            if evidence.casefold() not in user_message.casefold():
+            # Compare normalized evidence to tolerate formatting differences.
+            normalized_evidence = self._normalize_evidence(evidence)
+
+            if normalized_evidence not in normalized_message:
                 continue
 
             # Require the extracted value to appear in its evidence.
