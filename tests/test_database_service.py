@@ -147,6 +147,35 @@ class TestDatabaseService(unittest.TestCase):
         self.assertEqual(memories[0]["key"], "name")
         self.assertEqual(memories[0]["value"], "Manish")
 
+
+
+
+    def test_database_save_failure(self):
+        # Verify SQLite errors are logged and propagated.
+        with patch.object(
+            self.database,
+            "get_connection",
+            side_effect=sqlite3.OperationalError("Database unavailable")
+        ):
+            with self.assertRaises(sqlite3.OperationalError):
+                self.database.save_memory(
+                    "personal", "name", "Manish"
+                )
+
+    def test_database_retrieval_failure(self):
+        # Verify memory retrieval handles SQLite connection failures.
+        with patch.object(
+            self.database,
+            "get_connection",
+            side_effect=sqlite3.OperationalError("Database unavailable")
+        ):
+            with self.assertRaises(sqlite3.OperationalError):
+                self.database.get_memories()
+    
+
+
+
+
     def test_update_existing_memory(self):
         # Saving the same category and key should update the value.
         self.database.save_memory("personal", "name", "Manish")

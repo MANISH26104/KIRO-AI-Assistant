@@ -191,5 +191,77 @@ class TestMemoryService(unittest.TestCase):
         )
 
 
+
+    def test_ai_extraction_failure(self):
+        # Memory extraction should fail safely if the AI service raises an error.
+        self.ai_service.generate_response.side_effect = RuntimeError(
+            "AI service unavailable"
+        )
+
+        result = self.service.extract_and_save(
+            "My name is Manish."
+        )
+
+        self.assertEqual(result, 0)
+        self.conversation_manager.save_memory.assert_not_called()
+
+    def test_database_save_failure(self):
+        # A database failure should not crash memory extraction.
+        self.ai_service.generate_response.return_value = (
+            '{"memories": [{"category": "personal", '
+            '"key": "name", "value": "Manish", '
+            '"evidence": "My name is Manish."}]}'
+        )
+
+        self.conversation_manager.save_memory.side_effect = RuntimeError(
+            "Database unavailable"
+        )
+
+        result = self.service.extract_and_save(
+            "My name is Manish."
+        )
+
+        self.assertEqual(result, 0)
+        self.conversation_manager.save_memory.assert_called_once()
+
+    def test_continue_saving_after_one_memory_fails(self):
+        # A failed memory should not prevent the next valid memory from saving.
+        self.ai_service.generate_response.return_value = (
+            '{"memories": ['
+            '{"category": "personal", "key": "name", '
+            '"value": "Manish", "evidence": "My name is Manish."},'
+            '{"category": "personal", "key": "surname", '
+            '"value": "Dighore", "evidence": "My surname is Dighore."}'
+            ']}'
+        )
+
+        self.conversation_manager.save_memory.side_effect = [
+            RuntimeError("Database write failed"),
+            True
+        ]
+
+        result = self.service.extract_and_save(
+            "My name is Manish. My surname is Dighore."
+        )
+
+        self.assertEqual(result, 1)
+        self.assertEqual(
+            self.conversation_manager.save_memory.call_count, 2
+        )
+
+    def test_invalid_memories_structure(self):
+        # Reject invalid memories data instead of crashing.
+        self.ai_service.generate_response.return_value = (
+            '{"memories": "invalid"}'
+        )
+
+        result = self.service.extract_and_save(
+            "My name is Manish."
+        )
+
+        self.assertEqual(result, 0)
+        self.conversation_manager.save_memory.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
