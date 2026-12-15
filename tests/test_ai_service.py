@@ -45,6 +45,36 @@ class TestAIServiceConnection(unittest.TestCase):
         self.assertTrue(status["connected"])
         self.assertFalse(status["model_available"])
 
+
+    @patch("kiro.services.ai_service.urllib.request.urlopen")
+    def test_invalid_ollama_json_structure(self, mock_urlopen):
+        # Simulate Ollama returning a JSON list instead of a dictionary.
+        response = MagicMock()
+        response.status = 200
+        response.read.return_value = b'["unexpected", "data"]'
+
+        mock_urlopen.return_value.__enter__.return_value = response
+
+        result = self.service._get_models()
+
+        self.assertIsNone(result)
+        self.assertFalse(self.service.is_connected)
+
+    @patch("kiro.services.ai_service.urllib.request.urlopen")
+    def test_missing_ollama_models_list(self, mock_urlopen):
+        # Simulate Ollama returning JSON without the models field.
+        response = MagicMock()
+        response.status = 200
+        response.read.return_value = b'{"unexpected": "data"}'
+
+        mock_urlopen.return_value.__enter__.return_value = response
+
+        result = self.service._get_models()
+
+        self.assertIsNone(result)
+        self.assertFalse(self.service.is_connected)
+
+
     @patch("kiro.services.ai_service.urllib.request.urlopen")
     def test_connection_failure(self, mock_urlopen):
         # Simulate an unavailable Ollama server.

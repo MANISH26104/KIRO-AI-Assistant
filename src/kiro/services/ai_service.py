@@ -27,6 +27,7 @@ class AIService:
         self.max_retries = AI_MAX_RETRIES
         self.retry_delay = AI_RETRY_DELAY
 
+    
     def _get_models(self):
         # Fetch available models and update the connection status.
         url = f"{self.base_url.rstrip('/')}/api/tags"
@@ -38,23 +39,34 @@ class AIService:
                     logger.warning("Ollama connection returned an unsuccessful status.")
                     return None
 
-                self.is_connected = True
                 data = response.read().decode("utf-8")
 
             result = json.loads(data)
-            models = result.get("models", [])
 
+            # Validate the top-level JSON response.
+            if not isinstance(result, dict):
+                self.is_connected = False
+                logger.warning("Ollama returned an invalid response structure.")
+                return None
+
+            models = result.get("models")
+
+            # Validate the models list.
             if not isinstance(models, list):
+                self.is_connected = False
                 logger.warning("Ollama returned an invalid model list.")
-                return []
+                return None
 
+            self.is_connected = True
             logger.info("Ollama connection established successfully.")
             return models
 
-        except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError, UnicodeError):
             self.is_connected = False
             logger.warning("Unable to connect to Ollama or retrieve model information.")
             return None
+
+
 
     def check_connection(self):
         # Check whether the Ollama API is reachable.
