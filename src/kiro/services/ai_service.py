@@ -218,6 +218,8 @@ class AIService:
 
         prompt = prompt.strip()
 
+        start_time = time.perf_counter()
+
         # Retrieve the 10 most recent conversation messages.
         history = conversation_manager.get_recent_history(limit=10)
 
@@ -272,7 +274,7 @@ class AIService:
             conversation_history=history
         )
 
-        # Save messages only after receiving a valid response.
+               # Save messages only after receiving a valid response.
         if isinstance(response, str) and response.strip():
             conversation_manager.add_message("user", prompt)
             conversation_manager.add_message("assistant", response)
@@ -284,7 +286,13 @@ class AIService:
             except Exception as error:
                 logger.warning("Automatic memory extraction failed: %s", error)
 
+        # Calculate total chat processing time.
+        if isinstance(response, str) and response.strip():
+            self.last_response_time = time.perf_counter() - start_time
+
         return response
+
+
 
     def get_status(self):
         # Fetch connection and model information in one request.
