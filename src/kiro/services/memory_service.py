@@ -25,6 +25,53 @@ class MemoryService:
         return value.translate(str.maketrans("", "", string.punctuation))
 
     @staticmethod
+    def _is_question_or_hypothetical(message):
+        # Reject questions.
+        if "?" in message:
+            return True
+
+        # Reject common hypothetical sentence patterns.
+        hypothetical_patterns = (
+            r"\bif\b",
+            r"\bsuppose\b",
+            r"\bimagine\b",
+            r"\bhypothetically\b",
+            r"\bwhat if\b",
+        )
+
+        return any(
+            re.search(pattern, message, re.IGNORECASE)
+            for pattern in hypothetical_patterns
+        )
+
+    @staticmethod
+    def _contains_negation(evidence):
+        # Detect common explicit negation patterns.
+        negation_patterns = (
+            r"\bnot\b",
+            r"\bnever\b",
+            r"\bno\b",
+            r"\bcan't\b",
+            r"\bcannot\b",
+            r"\bisn't\b",
+            r"\baren't\b",
+            r"\bwasn't\b",
+            r"\bweren't\b",
+            r"\bdon't\b",
+            r"\bdoesn't\b",
+            r"\bdidn't\b",
+            r"\bwon't\b",
+            r"\bwouldn't\b",
+            r"\bshouldn't\b",
+            r"\bcouldn't\b",
+        )
+
+        return any(
+            re.search(pattern, evidence, re.IGNORECASE)
+            for pattern in negation_patterns
+        )
+
+    @staticmethod
     def _parse_response(response):
         # Reject responses that are not strings.
         if not isinstance(response, str) or not response.strip():
@@ -51,6 +98,10 @@ class MemoryService:
     def extract_and_save(self, user_message):
         # Reject invalid user messages.
         if not isinstance(user_message, str) or not user_message.strip():
+            return 0
+
+        # Reject questions and hypothetical statements.
+        if self._is_question_or_hypothetical(user_message):
             return 0
 
         prompt = f"""
@@ -129,6 +180,10 @@ User message:
             if normalized_evidence not in normalized_message:
                 continue
 
+            # Reject evidence containing explicit negation.
+            if self._contains_negation(evidence):
+                continue
+
             # Require the extracted value to appear in its evidence.
             if value.casefold() not in evidence.casefold():
                 continue
@@ -152,5 +207,8 @@ User message:
             except Exception as error:
                 logger.warning("Failed to save extracted memory: %s", error)
 
-        logger.info("Memory extraction completed. Saved or updated: %s", saved_count)
+        logger.info(
+            "Memory extraction completed. Saved or updated: %s",
+            saved_count
+        )
         return saved_count

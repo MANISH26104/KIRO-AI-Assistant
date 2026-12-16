@@ -269,6 +269,53 @@ class TestMemoryService(unittest.TestCase):
         self.conversation_manager.save_memory.assert_not_called()
 
 
+    def test_reject_question_as_memory(self):
+        # A question must not create a personal memory.
+        self.ai_service.generate_response.return_value = (
+            '{"memories": [{"category": "personal", '
+            '"key": "favorite_color", "value": "Blue", '
+            '"evidence": "Is my favorite color Blue?"}]}'
+        )
+
+        result = self.service.extract_and_save(
+            "Is my favorite color Blue?"
+        )
+
+        self.assertEqual(result, 0)
+        self.conversation_manager.save_memory.assert_not_called()
+
+
+    def test_reject_hypothetical_statement_as_memory(self):
+        # A hypothetical statement must not create a personal memory.
+        self.ai_service.generate_response.return_value = (
+            '{"memories": [{"category": "personal", '
+            '"key": "favorite_color", "value": "Blue", '
+            '"evidence": "If my favorite color were Blue."}]}'
+        )
+
+        result = self.service.extract_and_save(
+            "If my favorite color were Blue."
+        )
+
+        self.assertEqual(result, 0)
+        self.conversation_manager.save_memory.assert_not_called()
+
+    def test_reject_negated_claim_as_memory(self):
+        # A negated claim must not create a personal memory.
+        self.ai_service.generate_response.return_value = (
+            '{"memories": [{"category": "personal", '
+            '"key": "favorite_color", "value": "Blue", '
+            '"evidence": "My favorite color is not Blue."}]}'
+        )
+
+        result = self.service.extract_and_save(
+            "My favorite color is not Blue."
+        )
+
+        self.assertEqual(result, 0)
+        self.conversation_manager.save_memory.assert_not_called()
+
+
 
     def test_end_to_end_duplicate_memory_prevention(self):
         # Use an isolated temporary SQLite database.
