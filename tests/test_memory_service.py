@@ -269,6 +269,117 @@ class TestMemoryService(unittest.TestCase):
         self.conversation_manager.save_memory.assert_not_called()
 
 
+
+    def test_maximum_five_memories_saved(self):
+        # KIRO must save no more than five memories.
+        self.ai_service.generate_response.return_value = (
+            '{"memories": ['
+            '{"category": "personal", "key": "name", '
+            '"value": "Manish", "evidence": "My name is Manish."},'
+            '{"category": "personal", "key": "surname", '
+            '"value": "Dighore", "evidence": "My surname is Dighore."},'
+            '{"category": "personal", "key": "city", '
+            '"value": "Nagpur", "evidence": "My city is Nagpur."},'
+            '{"category": "personal", "key": "role", '
+            '"value": "Developer", "evidence": "My role is Developer."},'
+            '{"category": "personal", "key": "project", '
+            '"value": "KIRO", "evidence": "My project is KIRO."},'
+            '{"category": "personal", "key": "color", '
+            '"value": "Blue", "evidence": "My favorite color is Blue."}'
+            ']}'
+        )
+
+        result = self.service.extract_and_save(
+            "My name is Manish. My surname is Dighore. "
+            "My city is Nagpur. My role is Developer. "
+            "My project is KIRO. My favorite color is Blue."
+        )
+
+        self.assertEqual(result, 5)
+        self.assertEqual(
+            self.conversation_manager.save_memory.call_count, 5
+        )
+
+    def test_reject_memory_with_missing_or_invalid_fields(self):
+        # Reject memories with missing or invalid required fields.
+        self.ai_service.generate_response.return_value = (
+            '{"memories": ['
+            '{"key": "name", "value": "Manish", '
+            '"evidence": "My name is Manish."},'
+            '{"category": "personal", "value": "Manish", '
+            '"evidence": "My name is Manish."},'
+            '{"category": "personal", "key": "name", '
+            '"evidence": "My name is Manish."},'
+            '{"category": "personal", "key": "name", '
+            '"value": "Manish"},'
+            '{"category": "personal", "key": "name", '
+            '"value": null, "evidence": "My name is Manish."}'
+            ']}'
+        )
+
+        result = self.service.extract_and_save(
+            "My name is Manish."
+        )
+
+        self.assertEqual(result, 0)
+        self.conversation_manager.save_memory.assert_not_called()
+
+    def test_reject_non_string_ai_response(self):
+        # Non-string AI responses must be handled safely.
+        for response in (None, [], {}):
+            with self.subTest(response=response):
+                self.ai_service.generate_response.return_value = response
+                self.conversation_manager.save_memory.reset_mock()
+
+                result = self.service.extract_and_save(
+                    "My name is Manish."
+                )
+
+                self.assertEqual(result, 0)
+                self.conversation_manager.save_memory.assert_not_called()
+
+    def test_existing_memories_preserved_after_ai_failure(self):
+        # An AI extraction failure must not modify existing memories.
+        with tempfile.TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "test_memory.db"
+            backup_path = Path(temp_dir) / "backups"
+
+            with patch(
+                "kiro.services.database_service.DATABASE_PATH",
+                str(database_path)
+            ), patch(
+                "kiro.services.database_service.DATABASE_BACKUP_PATH",
+                str(backup_path)
+            ):
+                conversation_manager = ConversationManager()
+                conversation_manager.save_memory(
+                    "personal", "name", "Manish"
+                )
+
+                ai_service = MagicMock()
+                ai_service.generate_response.side_effect = RuntimeError(
+                    "AI service unavailable"
+                )
+
+                memory_service = MemoryService(
+                    ai_service,
+                    conversation_manager
+                )
+
+                result = memory_service.extract_and_save(
+                    "My surname is Dighore."
+                )
+
+                memories = conversation_manager.get_memories()
+
+                self.assertEqual(result, 0)
+                self.assertEqual(len(memories), 1)
+                self.assertEqual(memories[0]["category"], "personal")
+                self.assertEqual(memories[0]["key"], "name")
+                self.assertEqual(memories[0]["value"], "Manish")
+
+
+
     def test_reject_question_as_memory(self):
         # A question must not create a personal memory.
         self.ai_service.generate_response.return_value = (
