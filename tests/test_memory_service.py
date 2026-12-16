@@ -315,5 +315,57 @@ class TestMemoryService(unittest.TestCase):
 
 
 
+
+    def test_end_to_end_memory_update(self):
+        # Use an isolated temporary SQLite database.
+        with tempfile.TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "test_memory.db"
+            backup_path = Path(temp_dir) / "backups"
+
+            with patch(
+                "kiro.services.database_service.DATABASE_PATH",
+                str(database_path)
+            ), patch(
+                "kiro.services.database_service.DATABASE_BACKUP_PATH",
+                str(backup_path)
+            ):
+                conversation_manager = ConversationManager()
+
+                ai_service = MagicMock()
+                ai_service.generate_response.side_effect = [
+                    '{"memories": [{"category": "personal", '
+                    '"key": "favorite_color", "value": "Blue", '
+                    '"evidence": "My favorite color is Blue."}]}',
+
+                    '{"memories": [{"category": "personal", '
+                    '"key": "favorite_color", "value": "Magenta", '
+                    '"evidence": "My favorite color is Magenta."}]}'
+                ]
+
+                memory_service = MemoryService(
+                    ai_service,
+                    conversation_manager
+                )
+
+                first_result = memory_service.extract_and_save(
+                    "My favorite color is Blue."
+                )
+
+                second_result = memory_service.extract_and_save(
+                    "My favorite color is Magenta."
+                )
+
+                memories = conversation_manager.get_memories()
+
+                self.assertEqual(first_result, 1)
+                self.assertEqual(second_result, 1)
+                self.assertEqual(len(memories), 1)
+                self.assertEqual(memories[0]["category"], "personal")
+                self.assertEqual(memories[0]["key"], "favorite_color")
+                self.assertEqual(memories[0]["value"], "Magenta")
+
+
+
+
 if __name__ == "__main__":
     unittest.main()
