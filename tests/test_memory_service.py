@@ -1,3 +1,9 @@
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+
+from kiro.memory.conversation import ConversationManager
+
 
 import unittest
 from unittest.mock import MagicMock
@@ -261,6 +267,52 @@ class TestMemoryService(unittest.TestCase):
 
         self.assertEqual(result, 0)
         self.conversation_manager.save_memory.assert_not_called()
+
+
+
+    def test_end_to_end_duplicate_memory_prevention(self):
+        # Use an isolated temporary SQLite database.
+        with tempfile.TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "test_memory.db"
+            backup_path = Path(temp_dir) / "backups"
+
+            with patch(
+                "kiro.services.database_service.DATABASE_PATH",
+                str(database_path)
+            ), patch(
+                "kiro.services.database_service.DATABASE_BACKUP_PATH",
+                str(backup_path)
+            ):
+                conversation_manager = ConversationManager()
+
+                ai_service = MagicMock()
+                ai_service.generate_response.side_effect = [
+                    '{"memories": [{"category": "Personal", '
+                    '"key": "First Name", "value": "Manish", '
+                    '"evidence": "My first name is Manish."}]}',
+
+                    '{"memories": [{"category": "personal", '
+                    '"key": "first_name", "value": "Manish", '
+                    '"evidence": "My first name is Manish."}]}'
+                ]
+
+                memory_service = MemoryService(
+                    ai_service,
+                    conversation_manager
+                )
+
+                message = "My first name is Manish."
+
+                memory_service.extract_and_save(message)
+                memory_service.extract_and_save(message)
+
+                memories = conversation_manager.get_memories()
+
+                self.assertEqual(len(memories), 1)
+                self.assertEqual(memories[0]["category"], "personal")
+                self.assertEqual(memories[0]["key"], "first_name")
+                self.assertEqual(memories[0]["value"], "Manish")
+
 
 
 if __name__ == "__main__":

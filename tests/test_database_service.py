@@ -186,6 +186,21 @@ class TestDatabaseService(unittest.TestCase):
         self.assertEqual(len(memories), 1)
         self.assertEqual(memories[0]["value"], "Rahul")
 
+
+    def test_prevent_duplicate_memory_records(self):
+        # Repeatedly saving the same memory should not create duplicates.
+        for _ in range(3):
+            self.database.save_memory(
+                "personal", "first_name", "Manish"
+            )
+
+        memories = self.database.get_memories()
+
+        self.assertEqual(len(memories), 1)
+        self.assertEqual(memories[0]["key"], "first_name")
+        self.assertEqual(memories[0]["value"], "Manish")
+
+
     def test_get_memories_by_category(self):
         # Save memories in different categories.
         self.database.save_memory("personal", "name", "Manish")
