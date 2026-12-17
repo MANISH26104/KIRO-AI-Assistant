@@ -211,22 +211,33 @@ class AIService:
         logger.error("AI request failed after all retry attempts.")
         return None
 
+    
     def chat(self, prompt, conversation_manager):
         # Reject invalid or empty prompts.
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("Prompt must be a non-empty string.")
 
         prompt = prompt.strip()
-
         start_time = time.perf_counter()
 
-        # Retrieve the 10 most recent conversation messages.
-        history = conversation_manager.get_recent_history(limit=10)
+        # Retrieve recent conversation history safely.
+        try:
+            history = conversation_manager.get_recent_history(limit=10)
+        except Exception as error:
+            logger.warning("Conversation history retrieval failed: %s", error)
+            history = []
 
-        # Retrieve explicitly saved long-term memories.
-        memories = conversation_manager.get_memories()
+        # Retrieve saved long-term memories safely.
+        try:
+            memories = conversation_manager.get_memories()
+        except Exception as error:
+            logger.warning("Long-term memory retrieval failed: %s", error)
+            memories = []
 
-        # Build memory context when saved memories are available.
+        # Check whether persistent database storage is available.
+        database_available = conversation_manager.database is not None
+
+        # Build memory context from retrieved memories.
         if memories:
             memory_context = "\n".join(
                 f"- {memory['category']}: {memory['key']} = {memory['value']}"
@@ -235,49 +246,62 @@ class AIService:
         else:
             memory_context = "No long-term memories are currently saved."
 
-        # Always provide memory instructions, even when no memories exist.
+        if not database_available:
+            availability_context = (
+                "DATABASE STATUS: The local database is temporarily unavailable. "
+                "Use only the conversation history and memories supplied here. "
+                "Do not claim that new information has been permanently saved."
+            )
+        else:
+            availability_context = (
+                "DATABASE STATUS: The local database is currently available. "
+                "However, do not claim that new information has been saved "
+                "unless the save operation succeeds."
+            )
+
+        # Build system instructions for reliable context usage.
         system_message = {
             "role": "system",
             "content": (
                 "You are KIRO, a personal AI assistant.\n\n"
 
-                "MEMORY SYSTEM:\n"
-                "1. You have a local SQLite-based long-term memory system. "
-                "Saved memories are retrieved and provided in this prompt.\n"
-                "2. Long-term saved memories and recent conversation history "
-                "are two different sources of context.\n"
-                "3. Use saved memories and recent conversation history when "
-                "relevant to the user's question.\n"
-                "4. Do not assume that every user message is permanently saved. "
-                "Memory extraction happens after a successful chat response, "
-                "and saving is not guaranteed for every message.\n"
-                "5. Never claim that a fact is permanently saved unless it "
-                "actually appears in the saved memories provided to you.\n"
-                "6. Never invent, guess, or falsely claim personal information. "
-                "If a requested fact is unavailable in both saved memories "
-                "and recent conversation history, honestly say that you do not know.\n"
-                "7. Do not claim that the memory system does not exist. "
-                "If no saved memories are provided, say that no long-term "
-                "memory is currently available for that fact.\n\n"
+                "CONTEXT AND MEMORY RULES:\n"
+                "You have a local SQLite-based long-term memory system.\n"
+                "1. Use recent conversation history and saved long-term "
+                "memories when relevant.\n"
+                "2. Treat conversation history and saved memories as "
+                "separate sources of information.\n"
+                "3. Never invent or guess personal information.\n"
+                "4. Never claim that information is permanently saved "
+                "unless the save operation actually succeeds.\n"
+                "5. If requested information is unavailable, honestly "
+                "say that you do not know.\n"
+                "6. Do not confuse temporary conversation context with "
+                "permanent long-term memory.\n\n"
+
+                f"{availability_context}\n\n"
 
                 "SAVED LONG-TERM MEMORIES:\n"
                 f"{memory_context}"
             )
         }
 
-        # Place system instructions before recent conversation history.
+        # Place system instructions before conversation history.
         history = [system_message] + history
 
-        # Generate a response using conversation and memory context.
+        # Generate an AI response using available context.
         response = self.generate_response(
             prompt,
             conversation_history=history
         )
 
-               # Save messages only after receiving a valid response.
+        # Save messages only after receiving a valid response.
         if isinstance(response, str) and response.strip():
-            conversation_manager.add_message("user", prompt)
-            conversation_manager.add_message("assistant", response)
+            try:
+                conversation_manager.add_message("user", prompt)
+                conversation_manager.add_message("assistant", response)
+            except Exception as error:
+                logger.warning("Conversation message saving failed: %s", error)
 
             # Extract and save long-term memories.
             try:
@@ -286,8 +310,7 @@ class AIService:
             except Exception as error:
                 logger.warning("Automatic memory extraction failed: %s", error)
 
-        # Calculate total chat processing time.
-        if isinstance(response, str) and response.strip():
+            # Measure total chat processing time.
             self.last_response_time = time.perf_counter() - start_time
 
         return response

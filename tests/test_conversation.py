@@ -1,4 +1,5 @@
 
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -148,6 +149,92 @@ class TestConversationManager(unittest.TestCase):
 
         self.assertEqual(len(memories), 1)
         self.assertEqual(memories[0]["value"], "Manish")
+
+
+
+    def test_database_initialization_failure(self):
+        with patch(
+            "kiro.memory.conversation.DatabaseService",
+            side_effect=sqlite3.OperationalError("Database unavailable")
+        ):
+            conversation = ConversationManager()
+
+        self.assertFalse(conversation.database_available)
+        self.assertEqual(conversation.get_message_count(), 0)
+
+    def test_messages_preserved_when_database_unavailable(self):
+        self.conversation.database = None
+
+        with patch(
+            "kiro.memory.conversation.DatabaseService",
+            side_effect=sqlite3.OperationalError("Database unavailable")
+        ):
+            result = self.conversation.add_message(
+                "user", "Temporary message"
+            )
+
+        self.assertFalse(result)
+        self.assertEqual(self.conversation.get_message_count(), 1)
+        self.assertEqual(
+            self.conversation.get_history()[0]["content"],
+            "Temporary message"
+        )
+        self.assertEqual(
+            self.conversation.pending_messages,
+            [("user", "Temporary message")]
+        )
+
+    def test_pending_messages_saved_after_database_recovery(self):
+        original_database = self.conversation.database
+
+        with patch.object(
+            original_database,
+            "save_message",
+            side_effect=sqlite3.OperationalError("Database unavailable")
+        ):
+            with patch(
+                "kiro.memory.conversation.DatabaseService",
+                side_effect=sqlite3.OperationalError("Database unavailable")
+            ):
+                result = self.conversation.add_message(
+                    "user", "Recovery message"
+                )
+
+        self.assertFalse(result)
+        self.assertEqual(len(self.conversation.pending_messages), 1)
+
+        # Accessing memories triggers database reconnection.
+        self.conversation.get_memories()
+
+        self.assertTrue(self.conversation.database_available)
+        self.assertEqual(self.conversation.pending_messages, [])
+
+        saved_messages = self.conversation.database.get_messages()
+
+        matching_messages = [
+            message for message in saved_messages
+            if message["content"] == "Recovery message"
+        ]
+
+        self.assertEqual(len(matching_messages), 1)
+
+    def test_clear_history_preserves_messages_when_database_unavailable(self):
+        self.conversation.add_message("user", "Important message")
+
+        self.conversation.database = None
+
+        with patch(
+            "kiro.memory.conversation.DatabaseService",
+            side_effect=sqlite3.OperationalError("Database unavailable")
+        ):
+            result = self.conversation.clear_history()
+
+        self.assertFalse(result)
+        self.assertEqual(self.conversation.get_message_count(), 1)
+        self.assertEqual(
+            self.conversation.get_history()[0]["content"],
+            "Important message"
+        )
 
 
 if __name__ == "__main__":
