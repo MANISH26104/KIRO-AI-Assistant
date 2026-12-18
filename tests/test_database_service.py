@@ -61,9 +61,44 @@ class TestDatabaseService(unittest.TestCase):
         self.assertEqual(messages[0]["role"], "user")
         self.assertEqual(messages[1]["role"], "assistant")
 
+
+
+    def test_get_recent_messages(self):
+        for number in range(1, 61):
+            self.database.save_message("user", f"Message {number}")
+
+        messages = self.database.get_recent_messages(limit=50)
+
+        self.assertEqual(len(messages), 50)
+        self.assertEqual(messages[0]["content"], "Message 11")
+        self.assertEqual(messages[-1]["content"], "Message 60")
+
+    def test_get_recent_messages_preserves_order(self):
+        self.database.save_message("user", "First")
+        self.database.save_message("assistant", "Second")
+        self.database.save_message("user", "Third")
+
+        messages = self.database.get_recent_messages(limit=2)
+
+        self.assertEqual(
+            [message["content"] for message in messages],
+            ["Second", "Third"]
+        )
+
+    def test_get_recent_messages_invalid_limit(self):
+        invalid_limits = [0, -1, True, "10", None]
+
+        for limit in invalid_limits:
+            with self.subTest(limit=limit):
+                with self.assertRaises(ValueError):
+                    self.database.get_recent_messages(limit=limit)
+
+
+
     def test_invalid_role(self):
         with self.assertRaises(ValueError):
             self.database.save_message("system", "Invalid role")
+
 
     def test_empty_message(self):
         with self.assertRaises(ValueError):

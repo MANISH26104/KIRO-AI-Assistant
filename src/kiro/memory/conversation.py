@@ -17,9 +17,11 @@ class ConversationManager:
                 "Conversation history is temporarily running in memory only."
             )
 
+
     @property
     def database_available(self):
         return self.database is not None
+
 
     def _ensure_database(self):
         if self.database is not None:
@@ -30,8 +32,8 @@ class ConversationManager:
 
             # Load saved history only once, preserving temporary messages.
             if not self._history_loaded:
-                saved_messages = database.get_messages()
-                self.messages = saved_messages + self.messages
+                saved_messages = database.get_recent_messages(limit=50)
+                self.messages = (saved_messages + self.messages)[-50:]
                 self._history_loaded = True
 
             # Persist pending messages in their original order.
@@ -52,6 +54,7 @@ class ConversationManager:
             return False
 
     
+
     def add_message(self, role, content):
         if role not in ("user", "assistant"):
             raise ValueError("Role must be 'user' or 'assistant'.")
@@ -65,6 +68,10 @@ class ConversationManager:
             "role": role,
             "content": content
         })
+
+        # Keep only the latest 50 messages in memory.
+        if len(self.messages) > 50:
+            self.messages = self.messages[-50:]
 
         # Save directly when the database is already connected.
         if self.database is not None:
@@ -85,14 +92,17 @@ class ConversationManager:
         return self._ensure_database()
 
 
+
     def get_history(self):
         return self.messages.copy()
+
 
     def get_recent_history(self, limit=10):
         if not isinstance(limit, int) or isinstance(limit, bool) or limit <= 0:
             raise ValueError("History limit must be a positive integer.")
 
         return self.messages[-limit:]
+
 
     def refresh_history(self):
         if not self._ensure_database():
@@ -103,7 +113,7 @@ class ConversationManager:
             return False
 
         try:
-            self.messages = self.database.get_messages()
+            self.messages = self.database.get_recent_messages(limit=50)
             self._history_loaded = True
             return True
 
@@ -111,6 +121,7 @@ class ConversationManager:
             logger.warning("Unable to refresh conversation history: %s", error)
             self.database = None
             return False
+
 
     def save_memory(self, category, key, value):
         if not self._ensure_database():
@@ -123,6 +134,7 @@ class ConversationManager:
             logger.warning("Unable to save long-term memory: %s", error)
             self.database = None
             return False
+
 
     def get_memories(self, category=None):
         if not self._ensure_database():
@@ -137,6 +149,7 @@ class ConversationManager:
             self.database = None
             return []
 
+
     def restore_backup(self, backup_file):
         if not self._ensure_database():
             return False
@@ -145,7 +158,7 @@ class ConversationManager:
             result = self.database.restore_backup(backup_file)
 
             if result:
-                self.messages = self.database.get_messages()
+                self.messages = self.database.get_recent_messages(limit=50)
                 self.pending_messages.clear()
                 self._history_loaded = True
 
@@ -172,5 +185,7 @@ class ConversationManager:
             self.database = None
             return False
 
+
     def get_message_count(self):
         return len(self.messages)
+

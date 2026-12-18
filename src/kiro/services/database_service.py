@@ -228,6 +228,43 @@ class DatabaseService:
 
     
 
+    def get_recent_messages(self, limit=50):
+        # Validate the requested message limit.
+        if not isinstance(limit, int) or isinstance(limit, bool) or limit <= 0:
+            raise ValueError("Message limit must be a positive integer.")
+
+        connection = None
+
+        try:
+            connection = self.get_connection()
+
+            cursor = connection.execute("""
+                SELECT role, content
+                FROM (
+                    SELECT id, role, content
+                    FROM conversations
+                    ORDER BY id DESC
+                    LIMIT ?
+                )
+                ORDER BY id ASC
+            """, (limit,))
+
+            return [
+                {"role": role, "content": content}
+                for role, content in cursor.fetchall()
+            ]
+
+        except sqlite3.Error:
+            logger.exception("Failed to retrieve recent conversation messages.")
+            raise
+
+        finally:
+            if connection is not None:
+                connection.close()
+
+
+
+
     def clear_messages(self):
         # Remove all stored conversation messages.
         connection = None

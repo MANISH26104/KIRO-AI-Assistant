@@ -44,9 +44,35 @@ class TestConversationManager(unittest.TestCase):
         self.assertEqual(history[0]["content"], "Message 3")
         self.assertEqual(history[-1]["content"], "Message 12")
 
+
+    
+    def test_in_memory_history_is_limited_to_50_messages(self):
+        for number in range(1, 61):
+            self.conversation.add_message("user", f"Message {number}")
+
+        history = self.conversation.get_history()
+
+        self.assertEqual(len(history), 50)
+        self.assertEqual(history[0]["content"], "Message 11")
+        self.assertEqual(history[-1]["content"], "Message 60")
+
+    def test_database_preserves_full_history_when_memory_is_limited(self):
+        for number in range(1, 61):
+            self.conversation.add_message("user", f"Message {number}")
+
+        memory_history = self.conversation.get_history()
+        database_history = self.conversation.database.get_messages()
+
+        self.assertEqual(len(memory_history), 50)
+        self.assertEqual(len(database_history), 60)
+        self.assertEqual(database_history[0]["content"], "Message 1")
+        self.assertEqual(database_history[-1]["content"], "Message 60")
+
+
     def test_get_recent_history_custom_limit(self):
         # Add 5 messages to the conversation.
         for number in range(1, 6):
+
             self.conversation.add_message("user", f"Message {number}")
 
         # Retrieve only the 3 most recent messages.
@@ -217,6 +243,40 @@ class TestConversationManager(unittest.TestCase):
         ]
 
         self.assertEqual(len(matching_messages), 1)
+
+
+
+    def test_pending_messages_preserved_when_queue_exceeds_50(self):
+        original_database = self.conversation.database
+        self.conversation.database = None
+
+        with patch(
+            "kiro.memory.conversation.DatabaseService",
+            side_effect=sqlite3.OperationalError("Database unavailable")
+        ):
+            for number in range(1, 61):
+                self.conversation.add_message(
+                    "user", f"Pending {number}"
+                )
+
+
+        self.assertEqual(len(self.conversation.pending_messages), 60)
+        self.assertEqual(self.conversation.get_message_count(), 50)
+
+        # Simulate database reconnection.
+        self.conversation.database = None
+        self.assertTrue(self.conversation._ensure_database())
+
+        saved_messages = self.conversation.database.get_messages()
+
+        self.assertEqual(len(saved_messages), 60)
+        self.assertEqual(saved_messages[0]["content"], "Pending 1")
+        self.assertEqual(saved_messages[-1]["content"], "Pending 60")
+        self.assertEqual(self.conversation.pending_messages, [])
+        self.assertEqual(self.conversation.get_message_count(), 50)
+
+
+
 
     def test_clear_history_preserves_messages_when_database_unavailable(self):
         self.conversation.add_message("user", "Important message")
