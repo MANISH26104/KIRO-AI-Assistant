@@ -12,6 +12,107 @@ class MemoryService:
         self.ai_service = ai_service
         self.conversation_manager = conversation_manager
 
+
+
+
+    @staticmethod
+    def _tokenize(text):
+        """Normalize text and extract searchable keywords."""
+        if not isinstance(text, str):
+            return set()
+
+        stop_words = {
+            "a", "an", "the", "is", "am", "are", "was", "were",
+            "do", "does", "did", "what", "which", "who", "where",
+            "when", "why", "how", "my", "me", "i", "you", "your",
+            "we", "our", "it", "this", "that", "to", "of", "in",
+            "on", "for", "and", "or", "with", "have", "has", "had",
+            "tell", "about", "please", "can", "could", "would"
+        }
+
+        words = re.findall(r"[a-zA-Z0-9]+", text.casefold())
+
+        return {
+            word for word in words
+            if word not in stop_words and len(word) > 1
+        }
+
+    def retrieve_relevant_memories(self, user_message, limit=5):
+        """Retrieve and rank memories relevant to the user's message."""
+
+        if not isinstance(user_message, str) or not user_message.strip():
+            return []
+
+        if not isinstance(limit, int) or isinstance(limit, bool) or limit <= 0:
+            raise ValueError("Memory limit must be a positive integer.")
+
+        query_tokens = self._tokenize(user_message)
+
+        if not query_tokens:
+            return []
+
+        try:
+            memories = self.conversation_manager.get_memories()
+        except Exception as error:
+            logger.warning("Relevant memory retrieval failed: %s", error)
+            return []
+
+        ranked_memories = []
+
+        for memory in memories:
+            if not isinstance(memory, dict):
+                continue
+
+            category = self._tokenize(memory.get("category", ""))
+            key = self._tokenize(memory.get("key", ""))
+            value = self._tokenize(memory.get("value", ""))
+
+            score = 0
+
+            for token in query_tokens:
+                # Exact keyword matches receive higher scores.
+                if token in key:
+                    score += 4
+                elif any(
+                    len(token) >= 4 and len(item) >= 4
+                    and (token in item or item in token)
+                    for item in key
+                ):
+                    score += 2
+
+                if token in category:
+                    score += 2
+                elif any(
+                    len(token) >= 4 and len(item) >= 4
+                    and (token in item or item in token)
+                    for item in category
+                ):
+                    score += 1
+
+                if token in value:
+                    score += 1
+                elif any(
+                    len(token) >= 4 and len(item) >= 4
+                    and (token in item or item in token)
+                    for item in value
+                ):
+                    score += 0.5
+
+            if score > 0:
+                ranked_memories.append((score, memory))
+
+        # Python's stable sorting preserves original order for tied scores.
+        ranked_memories.sort(key=lambda item: item[0], reverse=True)
+
+        return [
+            memory for score, memory in ranked_memories[:limit]
+        ]
+
+
+
+
+
+
     @staticmethod
     def _normalize_key(value):
         # Convert variations of a key into one consistent format.

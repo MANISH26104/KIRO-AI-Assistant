@@ -23,6 +23,135 @@ class TestMemoryService(unittest.TestCase):
             self.conversation_manager
         )
 
+
+
+
+    def test_retrieve_exact_keyword_match(self):
+        self.conversation_manager.get_memories.return_value = [
+            {
+                "category": "hardware",
+                "key": "laptop_gpu",
+                "value": "RTX 2050"
+            },
+            {
+                "category": "personal",
+                "key": "surname",
+                "value": "Dighore"
+            }
+        ]
+
+        result = self.service.retrieve_relevant_memories(
+            "What is my laptop GPU?"
+        )
+
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["key"], "laptop_gpu")
+
+    def test_retrieve_partial_keyword_match(self):
+        self.conversation_manager.get_memories.return_value = [
+            {
+                "category": "education",
+                "key": "computer_engineering",
+                "value": "Diploma"
+            }
+        ]
+
+        result = self.service.retrieve_relevant_memories("comput")
+
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["key"], "computer_engineering")
+
+    def test_retrieve_memories_by_relevance_ranking(self):
+        self.conversation_manager.get_memories.return_value = [
+            {
+                "category": "personal",
+                "key": "surname",
+                "value": "Dighore"
+            },
+            {
+                "category": "hardware",
+                "key": "laptop_gpu",
+                "value": "NVIDIA RTX 2050"
+            },
+            {
+                "category": "education",
+                "key": "course",
+                "value": "Computer Engineering"
+            }
+        ]
+
+        result = self.service.retrieve_relevant_memories(
+            "Tell me about my laptop GPU"
+        )
+
+        self.assertGreaterEqual(len(result), 1)
+        self.assertEqual(result[0]["key"], "laptop_gpu")
+
+    def test_exclude_unrelated_memories(self):
+        self.conversation_manager.get_memories.return_value = [
+            {
+                "category": "hardware",
+                "key": "laptop_gpu",
+                "value": "RTX 2050"
+            },
+            {
+                "category": "personal",
+                "key": "surname",
+                "value": "Dighore"
+            }
+        ]
+
+        result = self.service.retrieve_relevant_memories(
+            "Tell me about my laptop"
+        )
+
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["key"], "laptop_gpu")
+
+    def test_retrieve_memories_respects_limit(self):
+        self.conversation_manager.get_memories.return_value = [
+            {
+                "category": "hardware",
+                "key": f"laptop_{index}",
+                "value": "RTX laptop"
+            }
+            for index in range(7)
+        ]
+
+        result = self.service.retrieve_relevant_memories(
+            "laptop",
+            limit=5
+        )
+
+        self.assertEqual(len(result), 5)
+
+    def test_empty_query_returns_empty_list(self):
+        result = self.service.retrieve_relevant_memories("   ")
+
+        self.assertEqual(result, [])
+        self.conversation_manager.get_memories.assert_not_called()
+
+    def test_invalid_memory_retrieval_limit(self):
+        for limit in (0, -1, 1.5, True):
+            with self.subTest(limit=limit):
+                with self.assertRaises(ValueError):
+                    self.service.retrieve_relevant_memories(
+                        "laptop",
+                        limit=limit
+                    )
+
+    def test_memory_retrieval_database_failure(self):
+        self.conversation_manager.get_memories.side_effect = RuntimeError(
+            "Database unavailable"
+        )
+
+        result = self.service.retrieve_relevant_memories("laptop")
+
+        self.assertEqual(result, [])
+
+
+
+
     def test_save_valid_memory(self):
         self.ai_service.generate_response.return_value = (
             '{"memories": [{"category": "personal", '
