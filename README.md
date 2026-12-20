@@ -80,6 +80,13 @@ Activate the virtual environment:
 .\.venv\Scripts\Activate.ps1
 ```
 
+
+```
+Select-String -Path tests/test_ai_service.py -Pattern '^\s+def test_'
+
+This will list all existing test methods without displaying the entire file.
+```
+
 Run KIRO:
 
 ```powershell

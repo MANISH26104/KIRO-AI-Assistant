@@ -131,8 +131,7 @@ class TestAIServiceConnection(unittest.TestCase):
         )
 
 
-
-
+    
     @patch("kiro.services.ai_service.urllib.request.urlopen")
     def test_invalid_response_structure(self, mock_urlopen):
         # Simulate an unexpected AI response structure.
@@ -145,7 +144,12 @@ class TestAIServiceConnection(unittest.TestCase):
         result = self.service.generate_response("Hello")
 
         self.assertIsNone(result)
+        self.assertFalse(self.service.is_connected)
+        mock_urlopen.assert_called_once()
 
+
+
+    
     @patch("kiro.services.ai_service.urllib.request.urlopen")
     def test_empty_ai_response(self, mock_urlopen):
         # Simulate an AI response containing empty text.
@@ -158,7 +162,12 @@ class TestAIServiceConnection(unittest.TestCase):
         result = self.service.generate_response("Hello")
 
         self.assertIsNone(result)
+        self.assertFalse(self.service.is_connected)
+        mock_urlopen.assert_called_once()
 
+
+
+   
     @patch("kiro.services.ai_service.urllib.request.urlopen")
     def test_invalid_json_response(self, mock_urlopen):
         # Simulate malformed JSON returned by the server.
@@ -171,6 +180,10 @@ class TestAIServiceConnection(unittest.TestCase):
         result = self.service.generate_response("Hello")
 
         self.assertIsNone(result)
+        self.assertFalse(self.service.is_connected)
+        mock_urlopen.assert_called_once()
+
+
 
     @patch("kiro.services.ai_service.urllib.request.urlopen")
     def test_http_error(self, mock_urlopen):
@@ -187,6 +200,91 @@ class TestAIServiceConnection(unittest.TestCase):
 
         self.assertIsNone(result)
         self.assertFalse(self.service.is_connected)
+
+
+
+
+    @patch("kiro.services.ai_service.time.sleep")
+    @patch("kiro.services.ai_service.urllib.request.urlopen")
+    def test_http_429_retries_successfully(self, mock_urlopen, mock_sleep):
+        # Simulate a rate-limit error followed by a successful response.
+        success_context = MagicMock()
+        success_context.__enter__.return_value.status = 200
+        success_context.__enter__.return_value.read.return_value = json.dumps({
+            "message": {"content": "KIRO recovered after rate limit."}
+        }).encode("utf-8")
+
+        mock_urlopen.side_effect = [
+            urllib.error.HTTPError(
+                "http://localhost:11434/api/chat",
+                429,
+                "Too Many Requests",
+                {},
+                None
+            ),
+            success_context
+        ]
+
+        result = self.service.generate_response("Hello")
+
+        self.assertEqual(result, "KIRO recovered after rate limit.")
+        self.assertTrue(self.service.is_connected)
+        self.assertEqual(mock_urlopen.call_count, 2)
+        mock_sleep.assert_called_once_with(self.service.retry_delay)
+
+
+
+    @patch("kiro.services.ai_service.time.sleep")
+    @patch("kiro.services.ai_service.urllib.request.urlopen")
+    def test_http_503_retries_successfully(self, mock_urlopen, mock_sleep):
+        # Simulate a server error followed by a successful response.
+        success_context = MagicMock()
+        success_context.__enter__.return_value.status = 200
+        success_context.__enter__.return_value.read.return_value = json.dumps({
+            "message": {"content": "KIRO recovered after server error."}
+        }).encode("utf-8")
+
+        mock_urlopen.side_effect = [
+            urllib.error.HTTPError(
+                "http://localhost:11434/api/chat",
+                503,
+                "Service Unavailable",
+                {},
+                None
+            ),
+            success_context
+        ]
+
+        result = self.service.generate_response("Hello")
+
+        self.assertEqual(result, "KIRO recovered after server error.")
+        self.assertTrue(self.service.is_connected)
+        self.assertEqual(mock_urlopen.call_count, 2)
+        mock_sleep.assert_called_once_with(self.service.retry_delay)
+
+
+
+    @patch("kiro.services.ai_service.time.sleep")
+    @patch("kiro.services.ai_service.urllib.request.urlopen")
+    def test_retry_exhaustion(self, mock_urlopen, mock_sleep):
+        # Simulate connection failure on every retry attempt.
+        mock_urlopen.side_effect = urllib.error.URLError(
+            "Connection unavailable"
+        )
+
+        result = self.service.generate_response("Hello")
+
+        self.assertIsNone(result)
+        self.assertFalse(self.service.is_connected)
+        self.assertEqual(
+            mock_urlopen.call_count,
+            self.service.max_retries + 1
+        )
+        self.assertEqual(
+            mock_sleep.call_count,
+            self.service.max_retries
+        )
+
 
 
     @patch("kiro.services.ai_service.time.sleep")
