@@ -1,4 +1,4 @@
-
+﻿
 import json
 import unittest
 from unittest.mock import patch, MagicMock
@@ -254,7 +254,7 @@ class TestAIServiceConnection(unittest.TestCase):
 
 
 
-    
+
     @patch("kiro.services.ai_service.AIService.generate_response")
     @patch("kiro.services.ai_service.MemoryService.extract_and_save")
     def test_chat_includes_saved_memories(self, mock_extract, mock_generate):
@@ -291,6 +291,7 @@ class TestAIServiceConnection(unittest.TestCase):
         # Verify automatic extraction was triggered.
         mock_extract.assert_called_once_with("What is my name?")
 
+
     @patch("kiro.services.ai_service.AIService.generate_response")
     @patch("kiro.services.ai_service.MemoryService.extract_and_save")
     def test_chat_includes_multiple_memories(self, mock_extract, mock_generate):
@@ -311,17 +312,39 @@ class TestAIServiceConnection(unittest.TestCase):
             }
         ]
 
+        self.service.chat(
+            "What is my favourite language?",
+            conversation_manager
+        )
+
+        history = mock_generate.call_args.kwargs["conversation_history"]
+        memory_context = history[0]["content"]
+
+        # Unrelated memory must be excluded.
+        self.assertNotIn("Manish", memory_context)
+
+        # Relevant memory must be included.
+        self.assertIn("Python", memory_context)
+
+
+        # Saved memories must be enclosed in XML tags.
+        self.assertIn("<stored_memories>", memory_context)
+        self.assertIn("</stored_memories>", memory_context)
+
+
         self.service.chat("What is my favourite language?", conversation_manager)
 
         # Verify all saved memories are included in the AI context.
         history = mock_generate.call_args.kwargs["conversation_history"]
         memory_context = history[0]["content"]
 
-        self.assertIn("Manish", memory_context)
+
         self.assertIn("Python", memory_context)
+        self.assertNotIn("Manish", memory_context)
 
 
-   
+
+
     @patch("kiro.services.ai_service.AIService.generate_response")
     @patch("kiro.services.ai_service.MemoryService.extract_and_save")
     def test_chat_without_memories(self, mock_extract, mock_generate):
@@ -337,20 +360,28 @@ class TestAIServiceConnection(unittest.TestCase):
 
         self.assertEqual(result, "Hello! How can I help?")
 
-        # Verify that memory instructions are always included.
         history = mock_generate.call_args.kwargs["conversation_history"]
 
         self.assertEqual(len(history), 2)
         self.assertEqual(history[0]["role"], "system")
-        self.assertIn("SQLite-based long-term memory", history[0]["content"])
+
         self.assertIn(
-            "No long-term memories are currently saved.",
+            "SQLite-based long-term memory",
             history[0]["content"]
         )
 
-        # Verify that recent conversation history is preserved.
+        self.assertIn(
+            "No relevant long-term memories found.",
+            history[0]["content"]
+        )
+
+        self.assertIn("<stored_memories>", history[0]["content"])
+        self.assertIn("</stored_memories>", history[0]["content"])
+
+        # Recent conversation history must remain unchanged.
         self.assertEqual(history[1]["role"], "user")
         self.assertEqual(history[1]["content"], "Hello")
+
 
 
 
