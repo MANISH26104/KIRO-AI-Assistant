@@ -16,6 +16,72 @@ class TestAIServiceConnection(unittest.TestCase):
     def setUp(self):
         self.service = AIService()
 
+
+
+    @patch("kiro.services.ai_service.AIService.generate_response")
+    @patch("kiro.services.ai_service.MemoryService.extract_and_save")
+    def test_complete_chat_persistence(
+        self, mock_extract, mock_generate
+    ):
+        mock_generate.return_value = "Python is a great language."
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "test.db"
+            backup_path = Path(temp_dir) / "backups"
+
+            with patch(
+                "kiro.services.database_service.DATABASE_PATH",
+                str(database_path)
+            ), patch(
+                "kiro.services.database_service.DATABASE_BACKUP_PATH",
+                str(backup_path)
+            ):
+                conversation_manager = ConversationManager()
+
+                result = self.service.chat(
+                    "Tell me about Python.",
+                    conversation_manager
+                )
+
+                self.assertEqual(
+                    result,
+                    "Python is a great language."
+                )
+
+                # Verify both messages are saved in SQLite.
+                saved_messages = conversation_manager.database.get_messages()
+
+                self.assertEqual(len(saved_messages), 2)
+                self.assertEqual(saved_messages[0]["role"], "user")
+                self.assertEqual(
+                    saved_messages[0]["content"],
+                    "Tell me about Python."
+                )
+                self.assertEqual(saved_messages[1]["role"], "assistant")
+                self.assertEqual(
+                    saved_messages[1]["content"],
+                    "Python is a great language."
+                )
+
+                # Simulate application restart.
+                new_conversation_manager = ConversationManager()
+
+                restored_messages = (
+                    new_conversation_manager.get_recent_history(limit=50)
+                )
+
+                self.assertEqual(len(restored_messages), 2)
+                self.assertEqual(
+                    restored_messages[0]["content"],
+                    "Tell me about Python."
+                )
+                self.assertEqual(
+                    restored_messages[1]["content"],
+                    "Python is a great language."
+                )
+
+
+
     @patch("kiro.services.ai_service.AIService.generate_response")
     @patch("kiro.services.ai_service.MemoryService.extract_and_save")
     def test_chat_preserves_conversation_continuity(
