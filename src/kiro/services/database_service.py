@@ -322,40 +322,59 @@ class DatabaseService:
                 connection.close()
 
 
-    def get_memories(self, category=None):
-        # Retrieve all memories or memories from a specific category.
+    def _fetch_memory_rows(self, category=None):
         connection = None
 
         try:
             connection = self.get_connection()
 
-            if category is not None:
-                cursor = connection.execute("""
-                    SELECT category, key, value
-                    FROM memories
-                    WHERE category = ?
-                    ORDER BY id ASC
-                """, (category,))
-            else:
-                cursor = connection.execute("""
-                    SELECT category, key, value
-                    FROM memories
-                    ORDER BY id ASC
-                """)
+            query = """
+                SELECT id, category, key, value, created_at, updated_at
+                FROM memories
+            """
+            parameters = ()
 
-            return [
-                {
-                    "category": memory_category,
-                    "key": key,
-                    "value": value
-                }
-                for memory_category, key, value in cursor.fetchall()
-            ]
+            if category is not None:
+                query += " WHERE category = ?"
+                parameters = (category,)
+
+            query += " ORDER BY id ASC"
+
+            cursor = connection.execute(query, parameters)
+            return cursor.fetchall()
 
         except sqlite3.Error:
-            logger.exception("Failed to retrieve memories.")
+            logger.exception("Failed to retrieve memory records.")
             raise
 
         finally:
             if connection is not None:
                 connection.close()
+
+    def get_memories(self, category=None):
+        rows = self._fetch_memory_rows(category)
+
+        return [
+            {
+                "category": row[1],
+                "key": row[2],
+                "value": row[3]
+            }
+            for row in rows
+        ]
+
+    def get_memories_with_metadata(self, category=None):
+        rows = self._fetch_memory_rows(category)
+
+        return [
+            {
+                "id": row[0],
+                "category": row[1],
+                "key": row[2],
+                "value": row[3],
+                "created_at": row[4],
+                "updated_at": row[5],
+                "source": "sqlite_record"
+            }
+            for row in rows
+        ]

@@ -300,5 +300,67 @@ class TestDatabaseService(unittest.TestCase):
         self.assertEqual(memories[0]["value"], "Manish")
 
 
+
+
+
+
+    def test_get_memories_with_metadata(self):
+        self.database.save_memory("personal", "name", "Manish")
+
+        memories = self.database.get_memories_with_metadata()
+
+        self.assertEqual(len(memories), 1)
+
+        memory = memories[0]
+        self.assertIsInstance(memory["id"], int)
+        self.assertEqual(memory["category"], "personal")
+        self.assertEqual(memory["key"], "name")
+        self.assertEqual(memory["value"], "Manish")
+        self.assertIsNotNone(memory["created_at"])
+        self.assertIsNotNone(memory["updated_at"])
+        self.assertEqual(memory["source"], "sqlite_record")
+
+    def test_get_memories_with_metadata_by_category(self):
+        self.database.save_memory("personal", "name", "Manish")
+        self.database.save_memory("preferences", "language", "Python")
+
+        memories = self.database.get_memories_with_metadata("personal")
+
+        self.assertEqual(len(memories), 1)
+        self.assertEqual(memories[0]["category"], "personal")
+
+    def test_get_memories_with_metadata_empty_database(self):
+        memories = self.database.get_memories_with_metadata()
+
+        self.assertEqual(memories, [])
+
+    def test_get_memories_with_metadata_database_failure(self):
+        with patch.object(
+            self.database,
+            "get_connection",
+            side_effect=sqlite3.OperationalError("Database unavailable")
+        ):
+            with self.assertRaises(sqlite3.OperationalError):
+                self.database.get_memories_with_metadata()
+
+    def test_get_memories_backward_compatibility(self):
+        self.database.save_memory("personal", "name", "Manish")
+
+        memories = self.database.get_memories()
+
+        self.assertEqual(
+            memories,
+            [{
+                "category": "personal",
+                "key": "name",
+                "value": "Manish"
+            }]
+        )
+
+
+
+
+
+
 if __name__ == "__main__":
     unittest.main()
