@@ -94,7 +94,11 @@ class TestAIServiceConnection(unittest.TestCase):
             {"role": "user", "content": "I am learning Python."},
             {"role": "assistant", "content": "That's great!"}
         ]
-        conversation_manager.get_memories.return_value = []
+        conversation_manager.get_memories_with_status.return_value = {
+             "status": "ok",
+             "memories": [],
+             "error": None
+        }
 
         result = self.service.chat(
             "Do you remember what I am learning?",
@@ -587,6 +591,7 @@ class TestAIServiceConnection(unittest.TestCase):
         self.assertIn("</stored_memories>", memory_context)
 
 
+    
     @patch("kiro.services.ai_service.AIService.generate_response")
     @patch("kiro.services.ai_service.MemoryService.extract_and_save")
     def test_chat_without_memories(
@@ -598,7 +603,11 @@ class TestAIServiceConnection(unittest.TestCase):
         conversation_manager.get_recent_history.return_value = [
             {"role": "user", "content": "Hello"}
         ]
-        conversation_manager.get_memories.return_value = []
+        conversation_manager.get_memories_with_status.return_value = {
+            "status": "ok",
+            "memories": [],
+            "error": None
+        }
 
         result = self.service.chat("Hi", conversation_manager)
 
@@ -614,7 +623,7 @@ class TestAIServiceConnection(unittest.TestCase):
             history[0]["content"]
         )
         self.assertIn(
-            "No relevant long-term memories found.",
+            "No relevant verified SQLite memory records found.",
             history[0]["content"]
         )
         self.assertIn("<stored_memories>", history[0]["content"])
@@ -622,6 +631,9 @@ class TestAIServiceConnection(unittest.TestCase):
 
         self.assertEqual(history[1]["role"], "user")
         self.assertEqual(history[1]["content"], "Hello")
+
+
+
 
     @patch("kiro.services.ai_service.MemoryService.extract_and_save")
     @patch("kiro.services.ai_service.AIService.generate_response")
