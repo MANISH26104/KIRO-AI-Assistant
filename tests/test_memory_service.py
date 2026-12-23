@@ -14,31 +14,36 @@ from kiro.services.memory_service import MemoryService
 class TestMemoryService(unittest.TestCase):
 
     def setUp(self):
-        # Create mock services to avoid real Ollama and database calls.
         self.ai_service = MagicMock()
         self.conversation_manager = MagicMock()
+        self.conversation_manager.save_memory.return_value = True
 
         self.service = MemoryService(
             self.ai_service,
             self.conversation_manager
         )
 
-
-
-
     def test_retrieve_exact_keyword_match(self):
-        self.conversation_manager.get_memories.return_value = [
-            {
-                "category": "hardware",
-                "key": "laptop_gpu",
-                "value": "RTX 2050"
-            },
-            {
-                "category": "personal",
-                "key": "surname",
-                "value": "Dighore"
-            }
-        ]
+        self.conversation_manager.get_memories_with_status.return_value = {
+            "status": "ok",
+            "memories": [
+                {
+                    "id": 1,
+                    "category": "hardware",
+                    "key": "laptop_gpu",
+                    "value": "RTX 2050",
+                    "source": "sqlite_record"
+                },
+                {
+                    "id": 2,
+                    "category": "personal",
+                    "key": "surname",
+                    "value": "Dighore",
+                    "source": "sqlite_record"
+                }
+            ],
+            "error": None
+        }
 
         result = self.service.retrieve_relevant_memories(
             "What is my laptop GPU?"
@@ -46,39 +51,60 @@ class TestMemoryService(unittest.TestCase):
 
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["key"], "laptop_gpu")
+        self.assertEqual(result[0]["source"], "sqlite_record")
+
+
 
     def test_retrieve_partial_keyword_match(self):
-        self.conversation_manager.get_memories.return_value = [
-            {
-                "category": "education",
-                "key": "computer_engineering",
-                "value": "Diploma"
-            }
-        ]
+        self.conversation_manager.get_memories_with_status.return_value = {
+            "status": "ok",
+            "memories": [
+                {
+                    "id": 1,
+                    "category": "education",
+                    "key": "computer_engineering",
+                    "value": "Diploma",
+                    "source": "sqlite_record"
+                }
+            ],
+            "error": None
+        }
 
         result = self.service.retrieve_relevant_memories("comput")
 
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["key"], "computer_engineering")
 
+
+
     def test_retrieve_memories_by_relevance_ranking(self):
-        self.conversation_manager.get_memories.return_value = [
-            {
-                "category": "personal",
-                "key": "surname",
-                "value": "Dighore"
-            },
-            {
-                "category": "hardware",
-                "key": "laptop_gpu",
-                "value": "NVIDIA RTX 2050"
-            },
-            {
-                "category": "education",
-                "key": "course",
-                "value": "Computer Engineering"
-            }
-        ]
+        self.conversation_manager.get_memories_with_status.return_value = {
+            "status": "ok",
+            "memories": [
+                {
+                    "id": 1,
+                    "category": "personal",
+                    "key": "surname",
+                    "value": "Dighore",
+                    "source": "sqlite_record"
+                },
+                {
+                    "id": 2,
+                    "category": "hardware",
+                    "key": "laptop_gpu",
+                    "value": "NVIDIA RTX 2050",
+                    "source": "sqlite_record"
+                },
+                {
+                    "id": 3,
+                    "category": "education",
+                    "key": "course",
+                    "value": "Computer Engineering",
+                    "source": "sqlite_record"
+                }
+            ],
+            "error": None
+        }
 
         result = self.service.retrieve_relevant_memories(
             "Tell me about my laptop GPU"
@@ -87,19 +113,28 @@ class TestMemoryService(unittest.TestCase):
         self.assertGreaterEqual(len(result), 1)
         self.assertEqual(result[0]["key"], "laptop_gpu")
 
+
     def test_exclude_unrelated_memories(self):
-        self.conversation_manager.get_memories.return_value = [
-            {
-                "category": "hardware",
-                "key": "laptop_gpu",
-                "value": "RTX 2050"
-            },
-            {
-                "category": "personal",
-                "key": "surname",
-                "value": "Dighore"
-            }
-        ]
+        self.conversation_manager.get_memories_with_status.return_value = {
+            "status": "ok",
+            "memories": [
+                {
+                    "id": 1,
+                    "category": "hardware",
+                    "key": "laptop_gpu",
+                    "value": "RTX 2050",
+                    "source": "sqlite_record"
+                },
+                {
+                    "id": 2,
+                    "category": "personal",
+                    "key": "surname",
+                    "value": "Dighore",
+                    "source": "sqlite_record"
+                }
+            ],
+            "error": None
+        }
 
         result = self.service.retrieve_relevant_memories(
             "Tell me about my laptop"
@@ -108,15 +143,23 @@ class TestMemoryService(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["key"], "laptop_gpu")
 
+
+
     def test_retrieve_memories_respects_limit(self):
-        self.conversation_manager.get_memories.return_value = [
-            {
-                "category": "hardware",
-                "key": f"laptop_{index}",
-                "value": "RTX laptop"
-            }
-            for index in range(7)
-        ]
+        self.conversation_manager.get_memories_with_status.return_value = {
+            "status": "ok",
+            "memories": [
+                {
+                    "id": index + 1,
+                    "category": "hardware",
+                    "key": f"laptop_{index}",
+                    "value": "RTX laptop",
+                    "source": "sqlite_record"
+                }
+                for index in range(7)
+            ],
+            "error": None
+        }
 
         result = self.service.retrieve_relevant_memories(
             "laptop",
@@ -124,6 +167,7 @@ class TestMemoryService(unittest.TestCase):
         )
 
         self.assertEqual(len(result), 5)
+
 
     def test_empty_query_returns_empty_list(self):
         result = self.service.retrieve_relevant_memories("   ")

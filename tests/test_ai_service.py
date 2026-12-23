@@ -509,13 +509,19 @@ class TestAIServiceConnection(unittest.TestCase):
 
         conversation_manager = MagicMock()
         conversation_manager.get_recent_history.return_value = []
-        conversation_manager.get_memories.return_value = [
-            {
-                "category": "personal",
-                "key": "name",
-                "value": "Manish"
-            }
-        ]
+        conversation_manager.get_memories_with_status.return_value = {
+            "status": "ok",
+            "memories": [
+                {
+                    "id": 1,
+                    "category": "personal",
+                    "key": "name",
+                    "value": "Manish",
+                    "source": "sqlite_record"
+                }
+            ],
+            "error": None
+        }
 
         result = self.service.chat(
             "What is my name?",
@@ -546,18 +552,26 @@ class TestAIServiceConnection(unittest.TestCase):
 
         conversation_manager = MagicMock()
         conversation_manager.get_recent_history.return_value = []
-        conversation_manager.get_memories.return_value = [
-            {
-                "category": "personal",
-                "key": "name",
-                "value": "Manish"
-            },
-            {
-                "category": "preferences",
-                "key": "language",
-                "value": "Python"
-            }
-        ]
+        conversation_manager.get_memories_with_status.return_value = {
+            "status": "ok",
+            "memories": [
+                {
+                    "id": 1,
+                    "category": "personal",
+                    "key": "name",
+                    "value": "Manish",
+                    "source": "sqlite_record"
+                },
+                {
+                    "id": 2,
+                    "category": "preferences",
+                    "key": "language",
+                    "value": "Python",
+                    "source": "sqlite_record"
+                }
+            ],
+            "error": None
+        }
 
         self.service.chat(
             "What is my favourite language?",
@@ -571,6 +585,7 @@ class TestAIServiceConnection(unittest.TestCase):
         self.assertIn("Python", memory_context)
         self.assertIn("<stored_memories>", memory_context)
         self.assertIn("</stored_memories>", memory_context)
+
 
     @patch("kiro.services.ai_service.AIService.generate_response")
     @patch("kiro.services.ai_service.MemoryService.extract_and_save")
