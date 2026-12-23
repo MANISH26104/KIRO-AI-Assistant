@@ -17,11 +17,9 @@ class ConversationManager:
                 "Conversation history is temporarily running in memory only."
             )
 
-
     @property
     def database_available(self):
         return self.database is not None
-
 
     def _ensure_database(self):
         if self.database is not None:
@@ -30,13 +28,11 @@ class ConversationManager:
         try:
             database = DatabaseService()
 
-            # Load saved history only once, preserving temporary messages.
             if not self._history_loaded:
                 saved_messages = database.get_recent_messages(limit=50)
                 self.messages = (saved_messages + self.messages)[-50:]
                 self._history_loaded = True
 
-            # Persist pending messages in their original order.
             while self.pending_messages:
                 role, content = self.pending_messages[0]
                 database.save_message(role, content)
@@ -53,8 +49,6 @@ class ConversationManager:
             )
             return False
 
-    
-
     def add_message(self, role, content):
         if role not in ("user", "assistant"):
             raise ValueError("Role must be 'user' or 'assistant'.")
@@ -69,11 +63,9 @@ class ConversationManager:
             "content": content
         })
 
-        # Keep only the latest 50 messages in memory.
         if len(self.messages) > 50:
             self.messages = self.messages[-50:]
 
-        # Save directly when the database is already connected.
         if self.database is not None:
             try:
                 self.database.save_message(role, content)
@@ -85,17 +77,11 @@ class ConversationManager:
                 )
                 self.database = None
 
-        # Keep the message pending when storage is unavailable.
         self.pending_messages.append((role, content))
-
-        # Attempt database recovery and pending-message persistence.
         return self._ensure_database()
-
-
 
     def get_history(self):
         return self.messages.copy()
-
 
     def get_recent_history(self, limit=10):
         if not isinstance(limit, int) or isinstance(limit, bool) or limit <= 0:
@@ -103,12 +89,10 @@ class ConversationManager:
 
         return self.messages[-limit:]
 
-
     def refresh_history(self):
         if not self._ensure_database():
             return False
 
-        # Avoid discarding messages that are not yet persisted.
         if self.pending_messages:
             return False
 
@@ -122,7 +106,6 @@ class ConversationManager:
             self.database = None
             return False
 
-
     def save_memory(self, category, key, value):
         if not self._ensure_database():
             return False
@@ -134,7 +117,6 @@ class ConversationManager:
             logger.warning("Unable to save long-term memory: %s", error)
             self.database = None
             return False
-
 
     def get_memories(self, category=None):
         if not self._ensure_database():
@@ -149,6 +131,32 @@ class ConversationManager:
             self.database = None
             return []
 
+    def get_memories_with_status(self, category=None):
+        if not self._ensure_database():
+            return {
+                "status": "db_unavailable",
+                "memories": [],
+                "error": "Database unavailable."
+            }
+
+        try:
+            memories = self.database.get_memories_with_metadata(category)
+
+            return {
+                "status": "ok",
+                "memories": memories,
+                "error": None
+            }
+
+        except (sqlite3.Error, OSError):
+            logger.exception("Unable to retrieve verified memory records.")
+            self.database = None
+
+            return {
+                "status": "error",
+                "memories": [],
+                "error": "Memory retrieval failed."
+            }
 
     def restore_backup(self, backup_file):
         if not self._ensure_database():
@@ -170,7 +178,6 @@ class ConversationManager:
             return False
 
     def clear_history(self):
-        # Do not discard local history if the database is unavailable.
         if not self._ensure_database():
             return False
 
@@ -185,7 +192,5 @@ class ConversationManager:
             self.database = None
             return False
 
-
     def get_message_count(self):
         return len(self.messages)
-
